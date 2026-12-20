@@ -1,0 +1,12 @@
+{
+  "name": "yoinn",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node tests/test.mjs",
+    "try": "node tests/serve.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.3"
+  }
+}
