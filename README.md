@@ -9,7 +9,8 @@
 |---|---|
 | 言葉、質問、画面の流れ | `web/app.js` |
 | 色、文字、大きさ、並び | `web/style.css` |
-| 玉の漂い方、光の糸 | `web/drift.js` |
+| 感性の地図（点・写真・糸の動き） | `web/galaxy.js` |
+| 見本の写真 | `web/img/` |
 | 運営ページ（利用の様子） | `web/app.js` の `office` |
 | 見本の「好き」 | `web/samples.js` |
 | つなぎ先（Supabase） | `web/config.js` |

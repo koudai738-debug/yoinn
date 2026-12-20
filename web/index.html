@@ -4,22 +4,28 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.supabase.co; base-uri 'none'; form-action 'self'">
 <meta name="referrer" content="no-referrer">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#0b1020">
-<title>YOINN</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b1020'/%3E%3Ccircle cx='25' cy='36' r='13' fill='none' stroke='%23e3ad80' stroke-width='3'/%3E%3Ccircle cx='43' cy='24' r='8' fill='none' stroke='%23aecbec' stroke-width='3'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#ffffff">
+<title>YOINN — 感性のつながり</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23ffffff'/%3E%3Ccircle cx='25' cy='36' r='13' fill='none' stroke='%2394714c' stroke-width='3'/%3E%3Ccircle cx='43' cy='24' r='8' fill='none' stroke='%23578ba9' stroke-width='3'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header><a class="logo" href="#">YOINN</a><nav aria-label="メニュー"><a href="#">漂流空間</a><a href="#ginga">銀河空間</a><a href="#kiroku">記録</a><a href="#unei" hidden>運営</a></nav></header>
+<header><a class="logo" href="#">YOINN</a><nav aria-label="メニュー">
+  <a href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10L12 3L21 10V21H3Z"/></svg>HOME</a>
+  <a href="#hyoryu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 10Q7 4 12 10T22 10M2 16Q7 10 12 16T22 16"/></svg>漂流空間</a>
+  <a href="#ginga"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15L12 4L20 17Z M4 15a2 2 0 1 0 .1 0M12 4a2 2 0 1 0 .1 0M20 17a2 2 0 1 0 .1 0"/></svg>銀河空間</a>
+  <a href="#taizai"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V10A7 7 0 0 1 19 10V21ZM14 14h2"/></svg>滞在空間</a>
+  <a href="#mypage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a4 4 0 1 0 .01 0M4 21a8 7 0 0 1 16 0Z"/></svg>マイページ</a>
+</nav><a class="post" href="#dasu"><span aria-hidden="true">＋</span>投稿する</a></header>
 <main id="app" tabindex="-1"></main>
-<footer>試作版です。ほかの人とはまだつながっていません。返ってくる「好き」は見本で、入力した内容はこのブラウザの中だけに保存されます。</footer>
+<dialog id="sheet"></dialog>
 <noscript>JavaScript を有効にしてください。</noscript>
 <script src="config.js"></script>
 <script src="samples.js"></script>
 <script src="store.js"></script>
-<script src="drift.js"></script>
+<script src="galaxy.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

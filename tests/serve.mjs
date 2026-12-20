@@ -1,6 +1,6 @@
 import http from 'node:http'; import fs from 'node:fs'; import { open, APP } from './db.mjs';
 const { key, rpc } = await open();
-const T = { html: 'text/html', js: 'text/javascript', css: 'text/css' };
+const T = { html: 'text/html', js: 'text/javascript', css: 'text/css', jpg: 'image/jpeg' };
 // 公開時と同じ安全設定（_headers）をつけて配る
 const csp = fs.readFileSync(APP + 'web/_headers', 'utf8').match(/Content-Security-Policy: (.*)/)[1];
 http.createServer(async (q, s) => {
@@ -13,6 +13,6 @@ http.createServer(async (q, s) => {
   }
   const f = q.url === '/' ? 'index.html' : q.url.slice(1);
   if (f === 'config.js') return send(200, T.js, "const ONLINE={url:location.origin,key:'sb_publishable_test'};");
-  if (!/^\w+\.(js|css|html)$/.test(f) || !fs.existsSync(APP + 'web/' + f)) return send(404, 'text/plain', '');
+  if (!/^(\w+\.(js|css|html)|img\/[\w-]+\.jpg)$/.test(f) || !fs.existsSync(APP + 'web/' + f)) return send(404, 'text/plain', '');
   send(200, T[f.split('.').pop()], fs.readFileSync(APP + 'web/' + f));
 }).listen(8772, '127.0.0.1', () => console.log(`http://localhost:8772/#join=${key}`));

@@ -13,7 +13,7 @@ const localStore = (() => {
     return { mine: [], got: [], spaces: [] }; // mine: 自分が出したもの / got: 受け取ったもの [{id, hibiita, with}]（with: 交換で出した自分の「好き」）
   };
   const write = d => localStorage.setItem(KEY, JSON.stringify(d));
-  const open = g => { const s = SAMPLES.find(x => x.id === g.id); return s && { ...s, hibiita: g.hibiita, with: g.with, sample: true, got: true }; };
+  const open = g => { const s = SAMPLES.find(x => x.id === g.id); return s && { ...s, hibiita: g.hibiita, with: g.with, sample: false, from: '見本', got: true }; };
   return {
     async all() {
       const d = read();
