@@ -78,7 +78,7 @@ const onlineStore = () => {
     } catch { throw failed('つながりません。通信の状態を確かめてください。'); }
     const d = await res.json().catch(() => null);
     if (res.ok) return d || {};
-    if (d?.code === 'PT401') { forget(); throw failed(d.message); }
+    if (d?.code === 'PT401') { if (!args.token) forget(); throw failed(d.message); }
     throw failed(d?.code === 'P0001' ? d.message : ''); // P0001 は、こちらで用意した日本語の案内
   }
   // 変わっていたら true
@@ -102,6 +102,14 @@ const onlineStore = () => {
     refresh,
     async join(name, key) {
       token = (await rpc('join', { name, key })).token;
+      try { localStorage.setItem(KEY, token); } catch { /* 上と同じ */ }
+    },
+    // 別の端末でも使うためのリンク。中身は本人の鍵なので、本人にだけ見せる。
+    pass: () => `${location.origin}${location.pathname}#tsuzuki=${token}`,
+    same: t => t === token,
+    async peek(t) { return (await rpc('all', { token: t, rev: null })).me; },
+    adopt(t) {
+      token = t; cache = null;
       try { localStorage.setItem(KEY, token); } catch { /* 上と同じ */ }
     },
     async all() { if (!cache) await refresh(); return cache; },

@@ -125,6 +125,8 @@ fieldset{border:0;padding:0;margin:0;min-width:0}
 .choose button{font-size:11px;line-height:1.6;text-align:left}
 .choose .pic{height:auto;aspect-ratio:1;margin-bottom:6px}
 .door{max-width:460px}
+.secret{margin-top:16px;font-size:12px;user-select:all;-webkit-user-select:all}
+.page .err{color:#a33a24}
 .door .muted{margin-top:22px}
 
 /* マイページと運営 */

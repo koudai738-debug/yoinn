@@ -358,7 +358,8 @@ async function mypage() {
     ...section('贈ったありがとう', thanked.map(g => card('#suki=' + g.id, g, g.name, g.from)), 'まだありません。'),
     el('section', { className: 'account' }, admin ? el('a', { className: 'history', href: '#unei' }, el('span', {}, el('b', {}, '運営'), el('small', {}, '利用の様子と、参加している人')), el('span', {}, '→')) : null,
       invite ? inviteBox(invite) : null,
-      store.shared ? el('p', { className: 'muted' }, `${me}として入っています。この端末とブラウザでだけ、続きから使えます。`) : el('p', { className: 'muted' }, '試作版です。ほかの人とはまだつながっていません。返ってくる「好き」は見本で、入力した内容はこのブラウザの中だけに保存されます。'),
+      store.shared ? el('button', { type: 'button', className: 'history', onclick: () => passSheet(me) }, el('span', {}, el('b', {}, '別の端末でも使う'), el('small', {}, 'スマホとPCの両方で使うときや、機種を替えるときに')), el('span', {}, '→')) : null,
+      store.shared ? el('p', { className: 'muted' }, `${me}として入っています。ブラウザの履歴やデータを消すと入れなくなるので、上の「別の端末でも使う」のリンクを残しておくと安心です。`) : el('p', { className: 'muted' }, '試作版です。ほかの人とはまだつながっていません。返ってくる「好き」は見本で、入力した内容はこのブラウザの中だけに保存されます。'),
       store.shared ? el('button', { type: 'button', className: 'link quiet', onclick: async () => {
         if (!confirm('退会しますか？ 呼び名、出した「好き」、届いた「好き」、つくった空間がすべて消え、元に戻せません。')) return;
         try { await store.leave(); known.clear(); go(''); toast('退会しました。データを消しました。'); } catch (e) { toast(e.message); }
@@ -406,6 +407,11 @@ const here = () => location.hash.slice(1).split('=');
 const go = hash => { if (location.hash.slice(1) === hash) safeRoute(); else location.hash = hash; };
 let under = null; // 窓の後ろに出ているページ
 async function route() {
+  if (store.shared && here()[0] === 'tsuzuki') {
+    coming = here()[1] || '';
+    history.replaceState(null, '', location.pathname); // 鍵をアドレス欄と履歴に残さない
+  }
+  if (coming !== null) return resume(coming);
   const [k, v] = here(), out = !!store.shared && !store.joined();
   document.body.classList.toggle('outside', out);
   if (out) { sheet.close(); under = null; return join(k === 'join' ? v : ''); }
@@ -441,21 +447,62 @@ function toast(text, href) {
 }
 tip.addEventListener('click', hideTip);
 
+// ---- 別の端末でも使う ----
+let coming = null; // 続きから使うリンクで来たときの鍵
+async function resume(key) {
+  if (sheet.open) sheet.close();
+  under = null;
+  document.body.classList.add('outside');
+  const leave = () => { coming = null; go(''); };
+  let name;
+  try { name = await store.peek(key); }
+  catch (e) {
+    page('WELCOME', '続きから使えませんでした', el('p', {}, e.message.includes('入り直して') ? 'リンクが途中で切れているか、その人はもう退会しています。リンクを全部コピーして、もう一度開いてください。' : e.message),
+      el('div', { className: 'door' }, el('button', { type: 'button', className: 'cta', onclick: leave }, '最初の画面へ')));
+    return;
+  }
+  if (coming !== key) return;
+  if (store.joined() && store.same(key)) { leave(); toast(`${name}として、もう入っています。`); return; }
+  const now = store.joined() ? (await store.all()).me : '';
+  page('WELCOME', `${name}として、続きから使いますか？`,
+    el('p', {}, 'このブラウザでも、同じ「好き」や空間が使えるようになります。自分のリンクでないときは、使わないでください。'),
+    now ? el('p', { className: 'err' }, `このブラウザは、いま「${now}」として入っています。切り替えると、「${now}」に戻るには「${now}」の引き継ぎリンクが必要です。`) : null,
+    el('div', { className: 'door' },
+      el('button', { type: 'button', className: 'cta', onclick: async () => {
+        store.adopt(key); known.clear(); coming = null;
+        await begin().catch(() => {});
+        go(''); toast(`${name}として入りました。`);
+      } }, `${name}として使う`),
+      el('button', { type: 'button', className: 'link quiet', onclick: leave }, 'やめる')));
+}
+function passSheet(me) {
+  const link = store.pass(), shown = el('p', { className: 'secret', hidden: true }, link);
+  openSheet(eyebrow('MY PAGE', '別の端末でも使う'), el('h2', {}, `${me}専用のリンク`),
+    el('p', {}, '別の端末やブラウザでこのリンクを開くと、同じ人として続きから使えます。自分のLINEやメモに残しておくと、スマホを替えたときにも使えます。'),
+    el('p', { className: 'err' }, 'ほかの人には送らないでください。リンクを持っている人は、あなたとして入れてしまいます。'),
+    el('button', { type: 'button', className: 'cta', onclick: async () => {
+      try { await navigator.clipboard.writeText(link); toast('コピーしました。自分だけが見られる場所に残してください。'); }
+      catch { shown.hidden = false; toast('コピーできませんでした。下に出たリンクを長押しして選んでください。'); }
+    } }, 'リンクをコピー'), shown);
+}
+
 function join(key) {
   const name = el('input', { type: 'text', id: 'who', maxLength: 20, required: true, autocomplete: 'nickname' });
   const word = el('input', { type: 'text', id: 'word', maxLength: 20, value: key || '', autocapitalize: 'off', autocomplete: 'off', spellcheck: false });
   const err = el('p', { className: 'err', role: 'alert', hidden: true });
   const ask = el('div', { className: 'ask', hidden: true }, el('label', { htmlFor: 'word' }, '合言葉'), word); // 「招待だけ」のときに出す
+  const again = el('details', {}, el('summary', {}, '前に入ったことがある人'),
+    el('p', { className: 'muted' }, '前に入った端末とブラウザで開くと、そのまま続きが出ます。ここでも使うには、前の端末のマイページで「別の端末でも使う」を押し、出てきたリンクをこのブラウザで開いてください。'));
   const send = el('button', { className: 'cta' }, '入る');
   page('WELCOME', '「好き」を、交換しにいく。', el('form', { className: 'fields door', onsubmit: async e => {
     e.preventDefault(); err.hidden = true; send.disabled = true;
     try { await store.join(name.value.trim(), word.value.trim()); await begin(); go(''); }
-    catch (e2) { err.textContent = e2.message; err.hidden = false; send.disabled = false; if (e2.message.includes('合言葉')) ask.hidden = false; }
+    catch (e2) { err.textContent = e2.message; if (e2.message.includes('もう使われて')) { err.textContent += '前に自分で入った名前なら、下の「前に入ったことがある人」を見てください。'; again.open = true; } err.hidden = false; send.disabled = false; if (e2.message.includes('合言葉')) ask.hidden = false; }
   } },
     el('label', { htmlFor: 'who' }, 'あなたの呼び名'), el('small', {}, '出した「好き」に添えて、相手に見えます。'), name,
     ask,
     el('p', { className: 'muted' }, `YOINN は試作中です。呼び名、書いた内容、写真は、ネット上の保存先（Supabase）に保存され、交換した相手と、空間の案を見る人に見えます。住所や連絡先など、知られて困ることは書かないでください。運営の人には、使った日時、出した数、つくった空間、「泊まってみたい」を付けた記録も見えます。保存先の管理者は、書いた内容と写真も見ることができます。ほかの人が嫌な思いをする内容は、運営が消すことがあります。退会すると、すべて消えます。`),
-    err, send));
+    err, send, again));
 }
 async function begin() {
   const d = await store.all();
