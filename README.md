@@ -9,9 +9,11 @@
 |---|---|
 | 言葉、質問、画面の流れ | `web/app.js` |
 | 色、文字、大きさ、並び | `web/style.css` |
-| 感性の地図（点・写真・糸の動き） | `web/galaxy.js` |
+| ひとつづきの世界（HOME・漂流空間・銀河空間の置き場所と動き） | `web/galaxy.js` |
 | 銀河空間の集まり（だれの何を出すか） | `web/app.js` の `peopleOf`、並べ方は `web/galaxy.js` の `arrange` |
-| 見本の写真 | `web/img/` |
+| プロダクトの種類、白抜き（背景を消すしくみ） | `web/cutout.js` |
+| 自分の空間の並び（棚、種類の切り替え、ページ） | `web/galaxy.js` の `homeSeats` と `paintShelf` |
+| 見本の写真 | `web/img/`（`products.jpg` は、白い背景の見本を16個並べた1枚） |
 | 運営ページ（利用の様子） | `web/app.js` の `office` |
 | 見本の「好き」 | `web/samples.js` |
 | つなぎ先（Supabase） | `web/config.js` |
@@ -19,6 +21,9 @@
 
 `web/config.js` は本物の Supabase につながっている。`web/index.html` を自分のPCで開いて入ると、本物のデータに書きこまれる。
 練習は `npm run try` で行う（本物のデータにはさわらない）。
+
+自分の空間に置けるのは、背景を白く抜いたプロダクト（椅子、机、照明、植栽、小物）。
+種類は、写真（JPEG）の中の「コメント」に `yoinn:chair` のように書いてあり、写真と一緒に相手へ届く。白抜きの前に出した写真は「写真」の欄に入る。
 
 ## 2人で直すときの流れ
 

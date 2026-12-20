@@ -1,5 +1,5 @@
 // 見本の写真と言葉。実在の人の「好き」ではない。
-// sheet：写真の番号（0〜8 は img/photos-a.jpg、9〜33 は img/photos-b.jpg の中の位置）
+// sheet：写真の番号（0〜8 は img/photos-a.jpg、9〜33 は img/photos-b.jpg、34〜49 は白抜きの img/products.jpg の中の位置）
 // moods：地図のどの領域に置くか（galaxy.js の MOODS の番号）
 const SAMPLES = [
   { id: 's1', sheet: 0, moods: [0, 3], name: '重なる青い山', why: '山の輪郭が遠くなるほど、呼吸が深くなった。' },
@@ -35,7 +35,24 @@ const SAMPLES = [
   { id: 's31', sheet: 30, moods: [6, 0], name: '朝のコーヒー', why: '朝の一杯に、ひとりの時間が戻ってきた。' },
   { id: 's32', sheet: 31, moods: [3, 4], name: '細い廊下', why: '細い廊下の先の緑に、目が吸い寄せられた。' },
   { id: 's33', sheet: 32, moods: [8, 7], name: '赤い葉', why: '赤い葉が一枚だけ、光を通していた。' },
-  { id: 's34', sheet: 33, moods: [0, 8], name: '水面の月', why: '水面に映る月を見て、夜の静けさを知った。' }
+  { id: 's34', sheet: 33, moods: [0, 8], name: '水面の月', why: '水面に映る月を見て、夜の静けさを知った。' },
+  // ここからプロダクト。白抜きの写真（img/products.jpg）。type は種類（cutout.js の KINDS）
+  { id: 'p1', sheet: 34, type: 'chair', moods: [6, 3], name: '木枠のラウンジチェア', why: '腕をのせる木の幅に、ゆっくり座る時間を感じた。' },
+  { id: 'p2', sheet: 35, type: 'chair', moods: [6, 5], name: '背もたれの丸い椅子', why: '背中に沿う一本の木に、つくった人の手を感じた。' },
+  { id: 'p3', sheet: 36, type: 'chair', moods: [2, 6], name: '三本脚のスツール', why: '台所の隅で、祖母が座っていた椅子を思い出した。' },
+  { id: 'p4', sheet: 37, type: 'desk', moods: [0, 6], name: '引き出しのある机', why: '何も置かない天板に、朝の静けさがあった。' },
+  { id: 'p5', sheet: 38, type: 'desk', moods: [5, 0], name: '石の丸テーブル', why: '石の模様に、長い時間の重なりを見た。' },
+  { id: 'p6', sheet: 39, type: 'desk', moods: [1, 4], name: 'いびつな形のローテーブル', why: '角のない形に、まわりの人が自然に集まった。' },
+  { id: 'p7', sheet: 40, type: 'light', moods: [5, 0], name: '真鍮のペンダントライト', why: '小さな灯りの下だけ、時間がゆっくり流れていた。' },
+  { id: 'p8', sheet: 41, type: 'light', moods: [6, 2], name: '和紙のあかり', why: '紙を透かした光に、家を思い出した。' },
+  { id: 'p9', sheet: 42, type: 'light', moods: [0, 4], name: '腕の長いデスクライト', why: '手もとだけを照らす光に、気持ちが集まった。' },
+  { id: 'p10', sheet: 43, type: 'plant', moods: [0, 8], name: 'オリーブの鉢', why: '葉の裏の銀色が、風のたびに見え隠れした。' },
+  { id: 'p11', sheet: 44, type: 'plant', moods: [4, 6], name: '大きな葉のゴムの木', why: '新しい葉がひらく朝を、毎日待っていた。' },
+  { id: 'p12', sheet: 45, type: 'plant', moods: [3, 0], name: 'まっすぐ伸びる葉', why: '上へ伸びる線に、背筋が伸びた。' },
+  { id: 'p13', sheet: 46, type: 'goods', moods: [6, 1], name: '抹茶の器', why: '器のざらりとした手触りに、土の温度を感じた。' },
+  { id: 'p14', sheet: 47, type: 'goods', moods: [8, 3], name: '枝ものと白い壺', why: '枝を一本さすだけで、部屋の空気が変わった。' },
+  { id: 'p15', sheet: 48, type: 'goods', moods: [5, 2], name: '重なった本', why: 'ページの端に、前の持ち主の時間が残っていた。' },
+  { id: 'p16', sheet: 49, type: 'goods', moods: [5, 0], name: '木の掛け時計', why: '針の進む音が、静かさを教えてくれた。' }
 ].map(s => ({ kind: 'chair', memory: '', place: '', photo: '', sample: true, ...s }));
 // だれもまだ空間をつくっていないときに見せる、見本の空間（数字は、上の見本の sheet 番号）
 const sampleSpace = ([title, story, ids], i) => ({ id: 'mihon' + i, sample: true, title, story, voters: [], items: ids.map(n => SAMPLES[n]) });
@@ -56,3 +73,4 @@ const SAMPLE_PEOPLE = [
   ['使いこんだもの', [28, 20, 13, 18]],
   ['水と器', [10, 8, 13, 30]]
 ].map(([name, ids]) => ({ name, sample: true, items: ids.map(n => SAMPLES[n]) }));
+const PRODUCTS = SAMPLES.filter(s => s.type); // 見本のうち、プロダクトだけ

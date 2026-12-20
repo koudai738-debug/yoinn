@@ -1,8 +1,7 @@
 'use strict';
 let store = localStore;
 const app = document.getElementById('app');
-const sheet = document.getElementById('sheet'); // 手前に開く窓（投稿、写真と言葉、空間など）
-const KINDS = { chair: '座るもの', lamp: 'あかり', fabric: '布', record: '音' };
+const sheet = document.getElementById('sheet'); // 近づいて見る場面（理由を書く、写真と言葉、空間など）
 const FIRST = 3; // 参加のはじめに出す「好き」の数（企画書 6ページ）
 
 function el(tag, props = {}, ...kids) {
@@ -30,26 +29,84 @@ const LINES = {
 };
 const line = kind => svg('svg', { viewBox: '0 0 48 48', 'aria-hidden': 'true' }, svg('path', { d: LINES[kind] || LINES.lamp }));
 // 写真1枚。見本は1枚にまとめた画像の一部を見せる。
-function pic(s) {
+function pic(s) { const p = picture(s); p.dataset.id = s.id; return p; }
+function picture(s) {
+  if (isCut(s)) return el('span', { className: 'pic cut' }, cutImage(s));
   if (s.photo) return el('span', { className: 'pic' }, el('img', { src: s.photo, alt: '' }));
   if (s.sheet === undefined) return el('span', { className: 'pic' }, line(s.kind));
   const { file, count, col, row } = sheetOf(s.sheet), at = n => (count === 3 ? .5 + n * 49.5 : .8 + n * 24.6) + '%';
   return el('span', { className: 'pic' }, el('span', { className: 'tile', style: `background-image:url(${file});background-size:${count * 102}% ${count * 102}%;background-position:${at(col)} ${at(row)}` }));
 }
+const sort = s => KINDS[typeOf(s)] || ''; // 椅子、机など
 const who = s => s.sample ? '見本' : s.got ? s.from : 'あなた';
 const eyebrow = (a, b) => el('p', { className: 'eyebrow' }, a + '　 /　 ' + b);
 
-// 手前の窓
-function openSheet(title, ...kids) {
-  sheet.replaceChildren(el('div', { className: 'sheethead' }, title, el('button', { type: 'button', className: 'close', 'aria-label': '閉じる', onclick: () => sheet.close() }, '×')), ...kids.filter(Boolean));
-  if (!sheet.open) sheet.showModal();
-  sheet.scrollTop = 0;
+// 近づいて見る場面。上に窓を重ねるのではなく、さわった写真がその場から大きくなり、まわりの世界も近づいてくる。
+// 戻ると、写真は元の場所へ縮んで帰る。
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches, GLIDE = 'cubic-bezier(.22,.72,.16,1)';
+const onMap = () => galaxy && galaxy.box.isConnected;
+let touched = null, flight = ''; // さわった写真。flight は帰り先（'stay' その場に残る、'window' 丸い窓の向こうへ）
+document.addEventListener('click', e => {
+  const p = e.target.closest?.('a,button')?.querySelector('.pic');
+  if (p && !sheet.contains(p)) touched = p;
+}, true);
+// 写真が見えている場所
+function placeOf(id) {
+  if (touched?.isConnected && touched.dataset.id === id) { const b = touched.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2, size: b.width }; }
+  return onMap() ? galaxy.rectOf(id) : null;
 }
+// from から、いまの場所まで大きくなる
+function growFrom(p, from, time = 780) {
+  const b = p.getBoundingClientRect();
+  if (still || !from || !b.width) return;
+  sheet.style.overflow = 'hidden';
+  p.style.transformOrigin = '0 0';
+  p.animate([{ transform: `translate(${from.x - from.size / 2 - b.left}px,${from.y - from.size / 2 - b.top}px) scale(${from.size / b.width})` }, { transform: 'none' }], { duration: time, easing: GLIDE }).finished.catch(() => {}).then(() => { sheet.style.overflow = ''; });
+}
+function openSheet(title, ...kids) {
+  kids = kids.filter(Boolean);
+  const big = kids.find(k => k.classList?.contains('preview')), words = el('div', { className: 'words' }, title, ...kids.filter(k => k !== big));
+  sheet.replaceChildren(el('button', { type: 'button', className: 'back', onclick: () => sheet.close() }, '←　戻る'), el('div', { className: 'stage' + (big ? ' wide' : '') }, ...(big ? [big] : []), words));
+  const p = big?.querySelector('.pic'), from = p && (here()[0] === 'todoku' && onMap() ? galaxy.paneRect() : placeOf(p.dataset.id));
+  if (onMap()) galaxy.focus(...(from ? [from.x, from.y] : [innerWidth / 2, innerHeight / 2]));
+  if (!sheet.open) sheet.show();
+  document.documentElement.classList.add('near'); app.inert = true;
+  sheet.scrollTop = 0;
+  if (still) return;
+  if (p) growFrom(p, from || { x: innerWidth / 2, y: innerHeight / 2, size: 40 });
+  words.animate([{ opacity: 0, transform: big ? 'translateY(18px)' : 'scale(.86)' }, { opacity: 1, transform: 'none' }], { duration: 620, delay: big ? 220 : 60, easing: GLIDE, fill: 'backwards' });
+}
+sheet.close = () => {
+  if (!sheet.open) return;
+  const p = sheet.querySelector('.preview .pic'), b = p?.getBoundingClientRect();
+  if (b?.width && !still) {
+    const mid = { x: b.left + b.width / 2, y: b.top + b.height / 2, size: 84 };
+    const to = flight === 'stay' ? mid : flight === 'window' && onMap() ? galaxy.paneRect() : placeOf(p.dataset.id);
+    if (flight === 'stay' && onMap()) galaxy.from(mid.x, mid.y);
+    const ghost = el('div', { className: 'ghost', style: `left:${b.left}px;top:${b.top}px;width:${b.width}px;height:${b.height}px` }, p.cloneNode(true));
+    document.body.append(ghost);
+    ghost.animate([{ transform: 'none', opacity: 1 }, { opacity: 1, offset: .8 }, to ? { transform: `translate(${to.x - to.size / 2 - b.left}px,${to.y - to.size / 2 - b.top}px) scale(${to.size / b.width})`, opacity: 0 } : { transform: 'scale(.9)', opacity: 0 }], { duration: flight === 'stay' ? 380 : 620, easing: GLIDE }).finished.catch(() => {}).then(() => ghost.remove());
+  }
+  flight = '';
+  document.documentElement.classList.remove('near'); app.inert = false; sheet.style.overflow = '';
+  HTMLDialogElement.prototype.close.call(sheet);
+};
 sheet.addEventListener('close', () => {
-  if (DIALOGS[here()[0]]) location.hash = under; // 窓を閉じたら、後ろのページに戻る
-  else if (galaxy?.box.isConnected) safeRoute(); // 開いている間に届いた変化を出す
+  if (DIALOGS[here()[0]]) location.hash = under; // 戻ったら、後ろのページへ
+  else if (galaxy?.box.isConnected) safeRoute(); // 近づいて見ている間に届いた変化を出す
 });
-sheet.addEventListener('click', e => { if (e.target === sheet && !sheet.querySelector('form')) sheet.close(); });
+sheet.addEventListener('click', e => { if ((e.target === sheet || e.target.classList.contains('stage')) && !sheet.querySelector('form')) sheet.close(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && sheet.open && !e.isComposing) sheet.close(); });
+document.querySelector('header').addEventListener('click', e => { const a = e.target.closest('a'); if (a && sheet.open && a.hash === location.hash) sheet.close(); });
+// 元に戻せないことは、同じボタンをもう一度押してもらう
+function twice(e, ask) {
+  const b = e.currentTarget, first = Number(b.dataset.sure);
+  if (first) return performance.now() - first > 600; // 続けて押しただけのときは、進めない
+  const old = b.textContent;
+  b.dataset.sure = performance.now(); b.textContent = ask + '　もう一度押すと、進みます。'; b.classList.add('sure');
+  setTimeout(() => { delete b.dataset.sure; b.textContent = old; b.classList.remove('sure'); }, 7000);
+  return false;
+}
 
 function inviteBox(invite) {
   const link = invite.open ? invite.url + '/' : `${invite.url}/#join=${invite.key}`;
@@ -73,18 +130,27 @@ let galaxy = null;
 function chosenSpace(spaces) { // 「泊まってみたい」がいちばん集まっている空間。数は見せない。
   return spaces.reduce((best, v, i) => v.voters.length > spaces[best].voters.length ? i : best, 0);
 }
+const look = s => s.draft ? draftSheet(s) : s.sample ? detail(s) : s.only ? openShared(s) : go('suki=' + s.id);
 async function scene(mode, again) {
   const d = await store.all(), { mine, got, spaces, unmet } = d;
   if (!galaxy) galaxy = createGalaxy({
-    open: s => s.sample ? detail(s) : s.only ? openShared(s) : go('suki=' + s.id),
+    open: look,
     space: v => v.sample ? spaceSheet(v) : go('kukan=' + v.id),
-    spaces: spacesSheet, room, lottery, overlap, moods: moodSheet,
-    exchange: () => go('koukan'), make: () => go('tsukuru')
+    spaces: spacesSheet, room, lottery,
+    make: () => go('tsukuru'), goto: k => go(k === 'home' ? '' : k),
+    put: putSheet, release: releaseSheet,
+    meet: () => toast('まだ出会っていない「好き」です。自分の「好き」を出すと、どれかに出会えます。'),
+    already: s => toast(s.got ? `これは、${s.from}から届いた「好き」です。出せるのは、自分で置いた写真です。` : 'これは、もう漂流空間に出ています。')
   });
   if (!galaxy.box.isConnected) app.replaceChildren(galaxy.box);
   app.className = '';
   const list = spaces.length ? spaces : mode === 'taizai' ? SAMPLE_ROOMS : SAMPLE_SPACES;
-  galaxy.go(mode, { items: [...mine, ...got], pairs: got.map(g => [g.with, g.id]), groups: peopleOf(d), spaces: list, unmet, chosen: chosenSpace(list) }, again);
+  const have = new Set([...mine, ...got].map(s => s.id)), wild = new Map();
+  // 漂流空間で見えるのは、公開された空間に入っているものだけ。ほかは光として数だけを出す
+  for (const v of spaces) for (const s of v.items) if (s.got && !have.has(s.id)) wild.set(s.id, { ...s, only: true });
+  kept.start(got); // 届いたものは、自分で加えるまで、漂流空間に浮かんでいる
+  for (const s of got) if (!kept.has(s.id)) wild.set(s.id, s);
+  galaxy.go(mode, { home: [...drafts.list(), ...got.filter(s => kept.has(s.id)), ...mine], wild: [...wild.values()], groups: peopleOf(d), spaces: list, unmet, chosen: chosenSpace(list) }, again);
 }
 // 銀河空間の集まり。人ごとに、自分に見えている「好き」だけを集める（自分のもの、届いたもの、公開された空間に入っているもの）
 function peopleOf({ mine, got, spaces, people }) {
@@ -107,12 +173,6 @@ async function spacesSheet() {
     ...list.map(v => el('button', { type: 'button', className: 'history', onclick: () => v.sample ? spaceSheet(v) : go('kukan=' + v.id) },
       pic(v.items[0]), el('span', {}, el('b', {}, v.title), el('small', {}, v.sample ? '見本' : v.own ? 'あなたの空間' : v.by + 'の空間')), el('span', {}, '→'))),
     el('button', { type: 'button', className: 'cta', onclick: () => go('tsukuru') }, '空間をつくる'));
-}
-function moodSheet() {
-  const pick = g => { saveMood(g); sheet.close(); scene('hyoryu', true); };
-  openSheet(eyebrow('DRIFT', '漂流空間'), el('h2', {}, '好きな領域へ'),
-    el('button', { type: 'button', className: 'history', onclick: () => pick(-1) }, '好みから自動で選ぶ' + (map.mood < 0 ? '　✓' : '')),
-    el('div', { className: 'moodlist' }, ...MOODS.map((m, g) => el('button', { type: 'button', style: `--ink:rgb(${INK[g]})`, onclick: () => pick(g) }, m + (map.mood === g ? '　✓' : '')))));
 }
 async function overlap(s) {
   const { spaces } = await store.all(), list = spaces.length ? spaces : SAMPLE_SPACES;
@@ -165,7 +225,7 @@ async function exchangeMap() {
   app.replaceChildren(el('section', { className: 'hero' }, area, el('div', { className: 'caption' },
     el('h1', {}, mine.length ? '交換の地図' : 'ひとつ出すと、ひとつ返ってくる。'),
     el('p', {}, !mine.length ? '写真と、心が動いた理由を出すと、誰かの「好き」が届きます。' : waiting && store.shared ? `${waiting}つは、相手が「好き」を出すと返ってきます。` : 'タップして読む　·　ドラッグで移動'),
-    el('a', { className: 'cta', href: '#dasu' }, '感性を交換する　→'), el('p', {}, el('a', { className: 'link', href: '#hyoryu' }, '漂流空間へ')))));
+    el('a', { className: 'cta', href: '#dasu' }, '「好き」を出す　→'), el('p', {}, el('a', { className: 'link', href: '#hyoryu' }, '漂流空間へ')))));
   if (!mine.length) { area.remove(); return; }
 
   const view = { x: 0, y: 0, z: 1 };
@@ -201,99 +261,129 @@ async function exchangeMap() {
   frame();
 }
 
-// ---- 投稿する ----
-async function compose() {
+// ---- 「好き」を出す。自分の空間にプロダクトを置き、漂流空間へ運んで、理由を書く ----
+function putSheet() {
+  const err = el('p', { className: 'err', role: 'alert', hidden: true }), fail = t => { err.textContent = t; err.hidden = false; };
+  const file = el('input', { type: 'file', id: 'photo', accept: 'image/*', onchange: async () => {
+    if (!file.files[0]) return;
+    err.hidden = true;
+    try { cutSheet(await createCutter(file.files[0])); } catch { fail('この写真は読み込めませんでした。JPEGかPNGの写真を選んでください。'); }
+  } });
+  openSheet(eyebrow('HOME', 'プロダクトを置く'), el('h2', {}, '好きなプロダクトを、ひとつ選ぶ'),
+    el('p', {}, '椅子、机、照明、植栽など。背景を消して、ものだけを残します。置いただけでは、ほかの人には見えません。'),
+    el('label', { className: 'upload', htmlFor: 'photo' }, el('div', { className: 'chosenpic' }, '写真を選ぶ'), file),
+    el('small', {}, 'ひとつだけが写った、無地の背景の写真だと、きれいに抜けます。'),
+    el('p', { className: 'ask' }, el('small', {}, '見本で試す')),
+    el('div', { className: 'samples five' }, ...[0, 3, 7, 9, 13, 1, 5, 6, 10, 12].map(n => el('button', { type: 'button', 'aria-label': `見本「${PRODUCTS[n].name}」を置く`, onclick: async () => {
+      try { drafts.add(stamp(await cut(PRODUCTS[n]), PRODUCTS[n].type), PRODUCTS[n].name); sheet.close(); } catch { fail(FULL); }
+    } }, pic(PRODUCTS[n])))),
+    err);
+}
+const FULL = 'この端末に、もう置けません。置いてあるものを出すか、外してから試してください。';
+// 背景を消したところを見て、必要なら直し、種類を選んで置く
+function cutSheet(cutter) {
+  const err = el('p', { className: 'err', role: 'alert', hidden: true }), fail = t => { err.textContent = t; err.hidden = false; };
+  const name = el('input', { type: 'text', id: 'thing', maxLength: 40, placeholder: '木の椅子、祖母の机など' });
+  const tools = [['erase', '消す'], ['keep', '戻す']].map(([k, t], i) => el('button', { type: 'button', 'aria-pressed': String(!i), onclick: e => { cutter.tool = k; tools.forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget))); } }, t));
+  const types = Object.entries(KINDS).map(([k, t]) => el('label', {}, el('input', { type: 'radio', name: 'type', value: k }), el('span', {}, t)));
+  const share = cutter.share(), poor = share > .93 || share < .02;
+  openSheet(eyebrow('HOME', 'プロダクトを置く'), el('div', { className: 'preview bench' }, cutter.view), el('form', { className: 'fields', onsubmit: e => {
+    e.preventDefault(); err.hidden = true;
+    const type = new FormData(e.currentTarget).get('type');
+    if (!type) return fail('種類を選んでください。');
+    const photo = cutter.result(type);
+    if (!photo) return fail('何も残っていません。「戻す」でなぞってください。');
+    try { drafts.add(photo, name.value.trim()); } catch { return fail(FULL); }
+    sheet.close();
+  } },
+    el('h2', {}, poor ? '背景を、うまく分けられませんでした' : '背景を消しました'),
+    el('p', { className: 'muted' }, poor ? '無地の背景の写真に替えるか、左の写真の消したい所をなぞってください。' : '残った所は「消す」で、消えすぎた所は「戻す」で、写真をなぞって直せます。'),
+    el('div', { className: 'segment' }, ...tools, el('button', { type: 'button', onclick: () => cutter.undo() }, 'なぞった所を元に戻す')),
+    cutter.ready ? null : el('label', { htmlFor: 'power' }, '背景を消す強さ'),
+    cutter.ready ? null : el('input', { type: 'range', id: 'power', min: 0, max: 100, value: cutter.power, oninput: e => { cutter.power = Number(e.target.value); } }),
+    el('fieldset', { className: 'types' }, el('legend', {}, '種類'), ...types),
+    el('label', { htmlFor: 'thing' }, '名前（書かなくても置けます）'), name,
+    err, el('button', { className: 'cta' }, '自分の空間に置く'), el('button', { type: 'button', className: 'link quiet', onclick: putSheet }, '別の写真にする')));
+}
+function draftSheet(s) {
+  openSheet(eyebrow('HOME', 'まだ出していない「好き」'), el('div', { className: 'preview' }, pic(s)),
+    el('h2', {}, s.name || sort(s) || '名前のないもの'), el('p', {}, 'まだ、あなたにしか見えません。'),
+    el('button', { type: 'button', className: 'cta', onclick: () => { sheet.close(); go('dasu'); } }, '「好き」を出す　→'),
+    el('button', { type: 'button', className: 'link quiet', onclick: () => { drafts.drop(s.id); sheet.close(); } }, '自分の空間から外す'));
+}
+// 漂流空間へ運んだ写真に、理由を添える
+async function releaseSheet(s) {
   const { mine } = await store.all(), left = FIRST - mine.length;
-  let photo = '', reading = null, kind = 'chair';
   const err = el('p', { className: 'err', role: 'alert', hidden: true });
   const fail = t => { err.textContent = t; err.hidden = false; };
   const text = (tag, id, max, required, placeholder) => el(tag, { id, maxLength: max, required, placeholder, ...(tag === 'input' ? { type: 'text' } : { rows: 3 }) });
-  const name = text('input', 'name', 40, true, 'もの、音、光、ふるまいでも'), why = text('textarea', 'why', 400, true, 'どんな瞬間に、何を感じましたか？');
+  const why = text('textarea', 'why', 400, true, 'どんな瞬間に、何を感じましたか？'), name = text('input', 'name', 40, false, '木の椅子、祖母の机など');
+  name.value = s.name || '';
   const memory = text('textarea', 'memory', 400, false, ''), place = text('textarea', 'place', 400, false, '');
-  const preview = el('div', { className: 'chosenpic' });
-  const send = el('button', { className: 'cta' }, '漂流空間に送る　→');
-  const samples = [4, 3, 1, 8, 2].map(n => el('button', { type: 'button', 'aria-label': `見本の写真「${SAMPLES[n].name}」を使う`, onclick: () => { file.value = ''; take(cut(SAMPLES[n]), n); } }, pic(SAMPLES[n])));
-  const paint = n => {
-    preview.replaceChildren(photo ? pic({ photo }) : '写真を1枚選ぶ');
-    samples.forEach((b, i) => b.setAttribute('aria-pressed', String([4, 3, 1, 8, 2][i] === n)));
-    kinds.hidden = !!photo;
-  };
-  function take(job, n) {
-    photo = ''; err.hidden = true;
-    const mine = reading = job.then(url => { if (reading === mine) { photo = url; paint(n); } })
-      .catch(() => { if (reading === mine) { file.value = ''; paint(); fail('この写真は読み込めませんでした。JPEGかPNGの写真を選んでください。'); } });
-  }
-  const file = el('input', { type: 'file', id: 'photo', accept: 'image/*', onchange: () => {
-    if (file.files[0]) take(shrink(file.files[0])); else { reading = null; photo = ''; paint(); }
-  } });
-  const kinds = el('fieldset', {}, el('legend', {}, 'いちばん近いもの'), el('small', {}, '写真がないときは、この絵が入ります。'),
-    el('div', { className: 'kinds' }, ...Object.entries(KINDS).map(([k, t], i) =>
-      el('label', {}, el('input', { type: 'radio', name: 'kind', value: k, checked: i === 0, onchange: () => { kind = k; } }), el('span', { className: 'pick' }, line(k)), t))));
-  paint();
-  openSheet(eyebrow('DRIFT', '写真を投稿'), el('form', { className: 'fields', onsubmit: async e => {
+  const send = el('button', { className: 'cta' }, '漂流空間に出す');
+  openSheet(eyebrow('DRIFT', '「好き」を出す'), el('div', { className: 'preview' }, pic(s)), el('form', { className: 'fields', onsubmit: async e => {
     e.preventDefault();
     err.hidden = true;
     const v = x => x.value.trim();
-    if (!v(name) || !v(why)) return fail('名前と、心が動いた理由を書いてください。');
+    if (!v(why)) return fail('心が動いた理由を書いてください。');
     send.disabled = true;
-    await reading;
-    if (!err.hidden) { send.disabled = false; return; }
     try {
-      const id = await store.exchange({ name: v(name), why: v(why), memory: v(memory), place: v(place), photo, kind });
-      if (id) { known.add(id); go('todoku=' + id); }
-      else { toast(store.shared ? '送りました。相手が「好き」を出すと、返ってきます。' : '見本は、すべて届きました。'); go('koukan'); }
+      const item = { name: v(name) || sort(s) || '名前のないもの', why: v(why), memory: v(memory), place: v(place), photo: s.photo, kind: 'lamp' };
+      const id = await store.exchange(item);
+      if (id) known.add(id);
+      drafts.drop(s.id);
+      galaxy.launch({ ...s, ...item, draft: false });
+      sheet.close();
+      setTimeout(() => { // 漂っていくのを見届けてから
+        if (here()[0] !== 'dasu' || sheet.open) { if (id) toast('「好き」がひとつ返ってきました。見る', '#todoku=' + id); return; }
+        if (id) { under = ''; go('todoku=' + id); } // 後ろで自分の空間に戻り、閉じると、届いたものが窓からやって来る
+        else { go(''); toast(store.shared ? '出しました。相手が「好き」を出すと、返ってきます。' : '見本は、すべて届きました。'); }
+      }, 2600);
     } catch (e2) {
       send.disabled = false;
-      fail(store.shared ? e2.message : '保存できませんでした。ブラウザの空き容量が足りない可能性があります。写真を外すと保存できることがあります。');
+      fail(store.shared ? e2.message : '保存できませんでした。ブラウザの空き容量が足りない可能性があります。');
     }
   } },
-    left > 0 ? el('p', {}, `はじめに、選び抜いた「好き」を${FIRST}つ出してください。あと${left}つです。`) : null,
-    el('label', { className: 'upload', htmlFor: 'photo' }, preview, file),
-    el('small', {}, '見本の写真から選ぶ'), el('div', { className: 'samples' }, ...samples),
-    el('label', { htmlFor: 'name' }, 'それは何ですか'), name,
+    left > 0 ? el('p', { className: 'muted' }, `はじめに、選び抜いた「好き」を${FIRST}つ出してください。あと${left}つです。`) : null,
     el('label', { htmlFor: 'why' }, '心が動いた理由'), why,
+    el('label', { htmlFor: 'name' }, 'それは何ですか（書かなくても出せます）'), name,
     el('details', {}, el('summary', {}, 'もう少し書く（任意）'),
       el('label', { htmlFor: 'memory' }, 'どこで出会いましたか'), memory,
-      el('label', { htmlFor: 'place' }, 'どんな空間に置きたいですか'), place, kinds),
+      el('label', { htmlFor: 'place' }, 'どんな空間に置きたいですか'), place),
     err, send));
+  if (matchMedia('(hover: hover)').matches) why.focus(); // スマホでは、いきなりキーボードを出さない
 }
-// 写真を小さくして保存する。描き直すので、撮影場所などの情報も消える。
-async function shrink(f) {
-  const bmp = await createImageBitmap(f);
-  const r = Math.min(1, 800 / Math.max(bmp.width, bmp.height));
-  const c = el('canvas', { width: Math.max(1, Math.round(bmp.width * r)), height: Math.max(1, Math.round(bmp.height * r)) });
-  const g = c.getContext('2d');
-  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
-  g.drawImage(bmp, 0, 0, c.width, c.height);
-  let url;
-  for (const q of [.78, .6, .42, .25]) {
-    url = c.toDataURL('image/jpeg', q);
-    if (url.length <= 250000) break; // 預け先で決めた1枚の上限
-  }
-  return url;
-}
-// 見本の写真を1枚だけ切り出す
+// 見本を1つだけ切り出す
 async function cut(s) {
-  await imageOf(s).decode();
-  const c = el('canvas', { width: 400, height: 400 });
-  drawPhoto(c.getContext('2d'), s, 200, 200, 400);
-  return c.toDataURL('image/jpeg', .8);
+  const img = imageOf(s);
+  await img.decode();
+  const { count, col, row } = sheetOf(s.sheet), side = img.naturalWidth / count, c = el('canvas', { width: side, height: side });
+  c.getContext('2d').drawImage(img, col * side, row * side, side, side, 0, 0, side, side);
+  return small(c);
 }
 
 // ---- 写真と言葉 ----
 function detail(s, arrived, spaces = []) {
   const part = (t, v) => v ? el('div', { className: 'part' }, el('small', {}, t), el('p', {}, v)) : null;
-  openSheet(eyebrow('DRIFT', arrived ? '返ってきた「好き」' : who(s)), el('div', { className: 'preview' + (arrived ? ' arrive' : '') }, pic(s)),
+  const far = under === 'ginga'; // 銀河空間では、人の名前を出さない
+  openSheet(eyebrow(far ? 'GALAXY' : 'DRIFT', arrived ? '返ってきた「好き」' : far ? sort(s) || '「好き」' : [sort(s), who(s)].filter(Boolean).join('　·　')), el('div', { className: 'preview' }, pic(s)),
     arrived ? el('p', {}, store.shared ? `${s.from}の「好き」が返ってきました。` : '「好き」の見本が返ってきました。') : null,
-    el('h2', {}, s.name), el('p', { className: 'quote' }, s.why), el('p', {}, '—　' + who(s)),
+    el('h2', {}, s.name), el('p', { className: 'quote' }, s.why), far ? null : el('p', {}, '—　' + who(s)),
     part('出会った場所', s.memory), part('置きたい空間', s.place),
     s.heard?.length ? el('p', { className: 'thanks' }, `${s.heard.join('、')}から、ありがとうが届きました`) : null,
     ...spaces.map(v => el('p', {}, el('a', { className: 'link', href: '#kukan=' + v.id }, `空間「${v.title}」に使われています　→`))),
-    s.got && !s.sample && !s.only ? toggle(s.hibiita, ['ありがとうを贈る', '贈りました　✓'], on => store.hibiita(s.id, on)) : null,
-    !s.got && !s.sample ? el('button', { className: 'link quiet', type: 'button', onclick: async () => {
-      if (!confirm(`「${s.name}」を取り下げますか？ 元に戻せません。`)) return;
+    s.got && !s.sample && !s.only ? el('div', { className: 'pair' },
+      toggle(s.hibiita, ['ありがとう', 'ありがとう　✓'], on => store.hibiita(s.id, on)),
+      kept.has(s.id) ? el('button', { type: 'button', className: 'cta', onclick: () => { kept.set(s.id, false); if (under === '') flight = 'window'; sheet.close(); toast('自分の空間から外しました。漂流空間とマイページで見られます。'); } }, '自分の空間から外す')
+        : el('button', { type: 'button', className: 'cta', onclick: () => { kept.set(s.id, true); flight = under === '' ? 'stay' : 'window'; sheet.close(); toast('自分の空間に加えました。'); } }, '自分の空間に加える')) : null,
+    arrived && !kept.has(s.id) ? el('p', { className: 'muted' }, '加えなくても、漂流空間とマイページでいつでも見られます。') : null,
+    !s.got && !s.sample ? el('button', { className: 'link quiet', type: 'button', onclick: async e => {
+      if (!twice(e, `「${s.name}」を取り下げますか？ 元に戻せません。`)) return;
       try { await store.remove(s.id); sheet.close(); } catch (e) { toast(e.message); }
     } }, '取り下げる') : null,
+    !arrived && onMap() && (under === '' || under === 'hyoryu') ? el('p', { className: 'links' },
+      el('button', { type: 'button', className: 'link', onclick: () => { const n = galaxy.nextOf(s); if (n) look(n); else toast('つながる「好き」は、まだありません。'); } }, 'つながる「好き」へ　→'),
+      el('button', { type: 'button', className: 'link', onclick: () => overlap(s) }, '重なる空間')) : null,
     s.sample ? el('p', { className: 'muted' }, '見本の写真と言葉です。実在の人の「好き」ではありません。') : null);
 }
 async function one(id, arrived) {
@@ -310,11 +400,11 @@ function spaceSheet(v, title = '', ...more) {
   const read = s => { big.replaceChildren(pic(s)); word.replaceChildren(el('small', {}, `${s.name}　—　${who(s)}`), el('p', {}, s.why)); };
   read(v.items[0]);
   openSheet(eyebrow(title ? 'STAY' : 'GALAXY', title || '銀河空間'), el('h2', {}, v.title), el('p', { className: 'muted' }, v.sample ? '見本' : v.own ? 'あなたの空間' : v.by + 'の空間'),
-    big, el('div', { className: 'samples' }, ...v.items.map(s => el('button', { type: 'button', 'aria-label': `「${s.name}」を見る`, onclick: () => read(s) }, pic(s)))), word,
+    big, el('div', { className: 'samples' }, ...v.items.map(s => el('button', { type: 'button', 'aria-label': `「${s.name}」を見る`, onclick: e => { const b = e.currentTarget.getBoundingClientRect(); read(s); growFrom(big.firstChild, { x: b.left + b.width / 2, y: b.top + b.height / 2, size: b.width }, 560); } }, pic(s)))), word,
     el('p', { className: 'quote' }, v.story), wish(v),
     v.sample ? el('button', { type: 'button', className: 'cta', onclick: () => go('tsukuru') }, '自分の空間をつくる')
-      : v.own ? el('button', { className: 'link quiet', type: 'button', onclick: async () => {
-        if (!confirm(`空間「${v.title}」を取り下げますか？ 元に戻せません。`)) return;
+      : v.own ? el('button', { className: 'link quiet', type: 'button', onclick: async e => {
+        if (!twice(e, `空間「${v.title}」を取り下げますか？ 元に戻せません。`)) return;
         try { await store.unmake(v.id); sheet.close(); } catch (e) { toast(e.message); }
       } }, '取り下げる')
         : toggle(v.voted, ['泊まってみたい', '泊まってみたい　✓'], on => store.vote(v.id, on)), ...more);
@@ -374,7 +464,7 @@ async function mypage() {
       return el('a', { className: 'history', href: '#suki=' + m.id }, pic(m), el('span', {}, el('b', {}, m.name), el('small', {}, g ? `「${g.name}」（${g.from || '見本'}）が返ってきました` : '返ってくるのを待っています')), el('span', {}, '→'));
     }),
     mine.length ? null : el('p', { className: 'muted' }, 'まだありません。1つ出すと、1つ返ってきます。'),
-    el('p', { className: 'links' }, el('a', { className: 'link', href: '#dasu' }, '＋ 写真を投稿する'), el('a', { className: 'link', href: '#koukan' }, '交換の地図を見る')),
+    el('p', { className: 'links' }, el('a', { className: 'link', href: '#dasu' }, '「好き」を出す'), el('a', { className: 'link', href: '#koukan' }, '交換の地図を見る')),
     ...section('返ってきた「好き」', got.map(g => card('#suki=' + g.id, g, g.name, g.from)), 'まだありません。'),
     ...section('つくった空間', own.map(v => card('#kukan=' + v.id, v.items[0], v.title, '')), 'まだありません。銀河空間の「＋ 空間をつくる」から始められます。'),
     ...section('贈ったありがとう', thanked.map(g => card('#suki=' + g.id, g, g.name, g.from)), 'まだありません。'),
@@ -382,9 +472,9 @@ async function mypage() {
       invite ? inviteBox(invite) : null,
       store.shared ? el('button', { type: 'button', className: 'history', onclick: () => passSheet(me) }, el('span', {}, el('b', {}, '別の端末でも使う'), el('small', {}, 'スマホとPCの両方で使うときや、機種を替えるときに')), el('span', {}, '→')) : null,
       store.shared ? el('p', { className: 'muted' }, `${me}として入っています。ブラウザの履歴やデータを消すと入れなくなるので、上の「別の端末でも使う」のリンクを残しておくと安心です。`) : el('p', { className: 'muted' }, '試作版です。ほかの人とはまだつながっていません。返ってくる「好き」は見本で、入力した内容はこのブラウザの中だけに保存されます。'),
-      store.shared ? el('button', { type: 'button', className: 'link quiet', onclick: async () => {
-        if (!confirm('退会しますか？ 呼び名、出した「好き」、届いた「好き」、つくった空間がすべて消え、元に戻せません。')) return;
-        try { await store.leave(); known.clear(); go(''); toast('退会しました。データを消しました。'); } catch (e) { toast(e.message); }
+      store.shared ? el('button', { type: 'button', className: 'link quiet', onclick: async e => {
+        if (!twice(e, '退会しますか？ 呼び名、出した「好き」、届いた「好き」、つくった空間がすべて消え、元に戻せません。')) return;
+        try { await store.leave(); known.clear(); drafts.clear(); kept.clear(); go(''); toast('退会しました。データを消しました。'); } catch (e) { toast(e.message); }
       } }, '退会して、データを消す') : null));
 }
 
@@ -401,19 +491,19 @@ async function office() {
         el('ul', { className: 'lines' }, ...members.map(m => el('li', {},
           el('b', {}, m.name + (m.admin ? '（運営）' : '')),
           el('small', {}, `最後に使った日時　${when(m.seen)}`), el('small', {}, `出した「好き」 ${m.gave}　つくった空間 ${m.spaces}`),
-          m.self ? null : el('button', { type: 'button', className: 'line-btn', onclick: async () => {
-            if (!confirm(m.admin ? `${m.name}を運営からはずしますか？` : `${m.name}を運営にしますか？ このページと招待リンクが見えるようになります。`)) return;
+          m.self ? null : el('button', { type: 'button', className: 'line-btn', onclick: async e => {
+            if (!twice(e, m.admin ? `${m.name}を運営からはずしますか？` : `${m.name}を運営にしますか？ このページと招待リンクが見えるようになります。`)) return;
             try { await store.appoint(m.name, !m.admin); } catch (e) { toast(e.message); }
             await safeRoute();
           } }, m.admin ? '運営からはずす' : '運営にする'),
-          m.admin ? null : el('button', { type: 'button', className: 'link quiet out', onclick: async () => {
-            if (!confirm(`${m.name}を退会させますか？ この人の「好き」と空間がすべて消え、元に戻せません。`)) return;
+          m.admin ? null : el('button', { type: 'button', className: 'link quiet out', onclick: async e => {
+            if (!twice(e, `${m.name}を退会させますか？ この人の「好き」と空間がすべて消え、元に戻せません。`)) return;
             try { await store.expel(m.name); } catch (e) { toast(e.message); }
             await safeRoute();
           } }, '退会させる')))),
         invite ? inviteBox(invite) : null,
-        invite ? el('button', { type: 'button', className: 'line-btn', onclick: async () => {
-          if (!confirm(invite.open ? '招待した人だけが入れるようにしますか？ すでに入っている人は、そのまま使えます。' : '誰でも入れるようにしますか？')) return;
+        invite ? el('button', { type: 'button', className: 'line-btn', onclick: async e => {
+          if (!twice(e, invite.open ? '招待した人だけが入れるようにしますか？ すでに入っている人は、そのまま使えます。' : '誰でも入れるようにしますか？')) return;
           try { await store.door(!invite.open); } catch (e) { toast(e.message); }
           await safeRoute();
         } }, invite.open ? '招待した人だけにする' : '誰でも入れるようにする') : null),
@@ -422,12 +512,12 @@ async function office() {
 }
 
 // ---- ページの切り替え（アドレスの # のうしろで決まる） ----
-const PAGES = { '': () => scene('home'), hyoryu: () => scene('hyoryu'), ginga: () => scene('ginga'), taizai: () => scene('taizai'), koukan: exchangeMap, mypage, kiroku: mypage, unei: office };
-const DIALOGS = { dasu: compose, tsukuru: curate, kukan: space, suki: id => one(id), todoku: id => one(id, true) };
+const PAGES = { '': () => scene('home'), hyoryu: () => scene('hyoryu'), ginga: () => scene('ginga'), taizai: () => scene('taizai'), dasu: () => scene('dasu'), koukan: exchangeMap, mypage, kiroku: mypage, unei: office };
+const DIALOGS = { tsukuru: curate, kukan: space, suki: id => one(id), todoku: id => one(id, true) };
 const TAB = { koukan: 'hyoryu', kiroku: 'mypage', unei: 'mypage' }; // メニューのどこを光らせるか
 const here = () => location.hash.slice(1).split('=');
 const go = hash => { if (location.hash.slice(1) === hash) safeRoute(); else location.hash = hash; };
-let under = null; // 窓の後ろに出ているページ
+let under = null; // 近づいて見ている間、後ろにあるページ
 async function route() {
   if (store.shared && here()[0] === 'tsuzuki') {
     coming = here()[1] || '';
@@ -436,7 +526,7 @@ async function route() {
   if (coming !== null) return resume(coming);
   const [k, v] = here(), out = !!store.shared && !store.joined();
   document.body.classList.toggle('outside', out);
-  if (out) { sheet.close(); under = null; return join(k === 'join' ? v : ''); }
+  if (out) { sheet.close(); under = null; document.body.classList.remove('haze'); return join(k === 'join' ? v : ''); }
   await store.all();
   if (DIALOGS[k]) {
     if (under === null || k === 'todoku') { under ??= ''; await PAGES[under](); }
@@ -449,6 +539,7 @@ async function route() {
   await PAGES[under]();
 }
 function light(k) {
+  document.body.classList.toggle('haze', ['hyoryu', 'ginga', 'dasu'].includes(k)); // 漂流空間と銀河空間では、まわりも同じもやの色にする
   document.querySelectorAll('nav a').forEach(a => {
     if (a.getAttribute('href') === '#' + (TAB[k] ?? k)) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
@@ -491,7 +582,7 @@ async function resume(key) {
     now ? el('p', { className: 'err' }, `このブラウザは、いま「${now}」として入っています。切り替えると、「${now}」に戻るには「${now}」の引き継ぎリンクが必要です。`) : null,
     el('div', { className: 'door' },
       el('button', { type: 'button', className: 'cta', onclick: async () => {
-        store.adopt(key); known.clear(); coming = null;
+        store.adopt(key); known.clear(); kept.clear(); coming = null;
         await begin().catch(() => {});
         go(''); toast(`${name}として入りました。`);
       } }, `${name}として使う`),
@@ -528,6 +619,7 @@ function join(key) {
 }
 async function begin() {
   const d = await store.all();
+  kept.start(d.got);
   [...d.got, ...d.spaces].forEach(x => known.add(x.id));
 }
 let lost = false;
@@ -556,6 +648,7 @@ async function safeRoute() {
   try { await route(); }
   catch (e) {
     if (store.shared && !store.joined()) { document.body.classList.add('outside'); return join(''); }
+    document.body.classList.remove('haze');
     page('YOINN', 'つながりません', el('p', {}, e.message), el('button', { className: 'cta', onclick: () => location.reload() }, 'もう一度'));
   }
 }

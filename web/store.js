@@ -20,14 +20,14 @@ const localStore = (() => {
       const got = d.got.map(open).filter(Boolean), all = [...d.mine, ...got];
       const spaces = d.spaces.map(s => ({ ...s, by: 'あなた', own: true, voted: false, voters: [],
         items: s.items.map(id => all.find(x => x.id === id)).filter(Boolean).map(x => ({ ...x, from: x.got ? '見本' : 'あなた' })) }));
-      return { mine: d.mine, got, spaces, unmet: SAMPLES.filter(s => !d.got.some(g => g.id === s.id)).length };
+      return { mine: d.mine, got, spaces, unmet: PRODUCTS.filter(s => !d.got.some(g => g.id === s.id)).length };
     },
     // 1つ出すと、まだ受け取っていないものが1つ返る（なければ null）
     async exchange(suki) {
       const d = read();
       const id = 'm' + Date.now().toString(36);
       d.mine.unshift({ ...suki, id });
-      const rest = SAMPLES.filter(s => !d.got.some(g => g.id === s.id));
+      const rest = PRODUCTS.filter(s => !d.got.some(g => g.id === s.id));
       const pick = rest[Math.floor(Math.random() * rest.length)] || null;
       if (pick) d.got.unshift({ id: pick.id, hibiita: false, with: id });
       write(d);
@@ -125,4 +125,25 @@ const onlineStore = () => {
     expel: name => act('expel', { name }),
     async leave() { await rpc('leave'); forget(); }
   };
+};
+
+// 自分の空間に置いただけで、まだ漂流空間に出していない写真。この端末の中だけに残る
+const drafts = {
+  KEY: 'yoinn.drafts.v1',
+  list() { try { return (JSON.parse(localStorage.getItem(this.KEY)) || []).map(d => ({ id: d.id, photo: d.photo, name: d.name || '', why: '', draft: true })); } catch { return []; } },
+  save(list) { localStorage.setItem(this.KEY, JSON.stringify(list.map(d => ({ id: d.id, photo: d.photo, name: d.name })))); },
+  add(photo, name = '') { this.save([{ id: 'draft-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), photo, name }, ...this.list()]); },
+  drop(id) { this.save(this.list().filter(d => d.id !== id)); },
+  clear() { try { localStorage.removeItem(this.KEY); } catch { /* 消せなくても困らない */ } }
+};
+
+// 届いた「好き」のうち、自分の空間に加えたもの。並べ方と同じで、この端末の中だけに残る
+const kept = {
+  KEY: 'yoinn.kept.v1',
+  list() { try { return JSON.parse(localStorage.getItem(this.KEY)); } catch { return null; } },
+  save(ids) { try { localStorage.setItem(this.KEY, JSON.stringify(ids)); } catch { /* 覚えられなくても使える */ } },
+  start(got) { if (!this.list()) this.save(got.map(s => s.id)); }, // はじめての端末では、これまでに届いたものを全部置いておく
+  has(id) { return (this.list() || []).includes(id); },
+  set(id, on) { this.save([...(this.list() || []).filter(x => x !== id), ...(on ? [id] : [])]); },
+  clear() { try { localStorage.removeItem(this.KEY); } catch { /* 上と同じ */ } }
 };
