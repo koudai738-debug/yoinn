@@ -5,6 +5,8 @@ const { db, key, rpc } = await open();
 const bad = async (p, re) => { let e; try { await p; } catch (x) { e = x; } assert(e, '拒否されるはず'); if (re) assert.match(e.code + e.message, re); };
 let n = 0; const ok = m => console.log(++n, 'OK', m);
 assert.match(key, /^[0-9a-f]{12}$/);
+// 招待だけにしているとき
+await db.exec('update yoinn.room set open = false where only_one');
 await bad(rpc('yoinn_join', { p_name: 'x', p_key: 'wrong' }), /合言葉/);
 await bad(rpc('yoinn_join', { p_name: 'x', p_key: null }), /合言葉/);
 await bad(rpc('yoinn_join', { p_name: '  ', p_key: key }), /呼び名/);
@@ -56,4 +58,13 @@ const left = await db.query('select (select count(*) from yoinn.suki)::int s, (s
 const sql = fs.readFileSync(new URL('../supabase/setup.sql', import.meta.url), 'utf8').replace(/--.*/g, '');
 for (const q of sql.match(/\b(update yoinn|delete from)\b[^;$]*/g)) assert.match(q, /\bwhere\b/, q);
 ok('where のない更新や削除がない');
+// 誰でも入れるようにしたとき
+await bad(rpc('yoinn_door', { p_token: C, p_on: true }), /運営/); await bad(rpc('yoinn_expel', { p_token: C, p_name: 'B' }), /運営/);
+await rpc('yoinn_door', { p_token: B, p_on: true });
+const D = (await rpc('yoinn_join', { p_name: 'D', p_key: '' })).token;
+assert.equal((await all(D)).admin, false); assert.equal((await all(D)).invite, null); assert((await all(B)).invite.open); ok('合言葉なしで入れて、運営にはならない');
+await give(D, 'd1'); await rpc('yoinn_expel', { p_token: B, p_name: 'B' }); assert((await all(B)).admin);
+await rpc('yoinn_expel', { p_token: B, p_name: 'D' }); await bad(all(D), /PT401/); assert(!JSON.stringify([await all(B), await all(C)]).includes('"d1"')); ok('運営が退会させると、その人のものが消える');
+for (let i = (await all(B)).people; i < 30; i++) await rpc('yoinn_join', { p_name: 'n' + i, p_key: '' });
+await bad(rpc('yoinn_join', { p_name: 'over', p_key: '' }), /混み合って/); await rpc('yoinn_join', { p_name: 'guest', p_key: key }); ok('招待のない人は1時間に30人まで');
 console.log('すべて合格');

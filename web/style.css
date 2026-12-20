@@ -104,6 +104,7 @@ dialog p:not([class]){color:var(--sub)}
 /* 書くところ */
 .fields>label:not(.upload),details label,legend{display:block;padding:0;margin-top:18px}
 .fields small{display:block}
+.ask{margin-top:18px}
 input[type=text],textarea{display:block;width:100%;padding:12px;margin-top:6px;background:#fff;border:1px solid #b9bab4;border-radius:0;font-size:16px;letter-spacing:.03em}
 textarea{resize:vertical}
 ::placeholder{color:#767973}
@@ -145,6 +146,7 @@ b{font-weight:500}
 .lines{list-style:none;margin:0;padding:0}
 .lines li{padding:16px 0;border-top:1px solid var(--line)}
 .lines small{display:block}
+.out{margin:10px 0 0 18px}
 .line-btn{margin-top:10px;min-height:40px}
 .toast{inset:auto;left:50%;top:calc(var(--head) + 52px);translate:-50% 0;width:max-content;max-width:calc(100% - 32px);padding:12px 24px;border:0;border-radius:26px;background:#232522;color:#fff;font-size:13px;box-shadow:0 8px 30px #0002}
 a.toast:hover{color:#fff}

@@ -52,8 +52,8 @@ sheet.addEventListener('close', () => {
 sheet.addEventListener('click', e => { if (e.target === sheet && !sheet.querySelector('form')) sheet.close(); });
 
 function inviteBox(invite) {
-  const link = `${invite.url}/#join=${invite.key}`;
-  return el('div', { className: 'invite' }, el('p', {}, '招待したい人だけに、このリンクを送ってください。'),
+  const link = invite.open ? invite.url + '/' : `${invite.url}/#join=${invite.key}`;
+  return el('div', { className: 'invite' }, el('p', {}, invite.open ? 'いまは、誰でも合言葉なしで入れます。広めるときは、このリンクを送ってください。' : 'いまは、招待した人だけが入れます。入れたい人だけに、このリンクを送ってください。'),
     el('b', {}, link), el('button', { type: 'button', className: 'line-btn', onclick: async () => {
       try { await navigator.clipboard.writeText(link); toast('リンクをコピーしました。'); } catch { toast('コピーできませんでした。リンクを長押しして選んでください。'); }
     } }, 'リンクをコピー'));
@@ -382,8 +382,18 @@ async function office() {
             if (!confirm(m.admin ? `${m.name}を運営からはずしますか？` : `${m.name}を運営にしますか？ このページと招待リンクが見えるようになります。`)) return;
             try { await store.appoint(m.name, !m.admin); } catch (e) { toast(e.message); }
             await safeRoute();
-          } }, m.admin ? '運営からはずす' : '運営にする')))),
-        invite ? inviteBox(invite) : null),
+          } }, m.admin ? '運営からはずす' : '運営にする'),
+          m.admin ? null : el('button', { type: 'button', className: 'link quiet out', onclick: async () => {
+            if (!confirm(`${m.name}を退会させますか？ この人の「好き」と空間がすべて消え、元に戻せません。`)) return;
+            try { await store.expel(m.name); } catch (e) { toast(e.message); }
+            await safeRoute();
+          } }, '退会させる')))),
+        invite ? inviteBox(invite) : null,
+        invite ? el('button', { type: 'button', className: 'line-btn', onclick: async () => {
+          if (!confirm(invite.open ? '招待した人だけが入れるようにしますか？ すでに入っている人は、そのまま使えます。' : '誰でも入れるようにしますか？')) return;
+          try { await store.door(!invite.open); } catch (e) { toast(e.message); }
+          await safeRoute();
+        } }, invite.open ? '招待した人だけにする' : '誰でも入れるようにする') : null),
       el('section', {}, el('h2', {}, '最近の動き'),
         el('ul', { className: 'lines' }, ...events.map(e => el('li', {}, el('span', {}, e.name + DID[e.what](e.title)), el('small', {}, when(e.at))))))));
 }
@@ -433,17 +443,18 @@ tip.addEventListener('click', hideTip);
 
 function join(key) {
   const name = el('input', { type: 'text', id: 'who', maxLength: 20, required: true, autocomplete: 'nickname' });
-  const word = el('input', { type: 'text', id: 'word', maxLength: 20, required: true, value: key || '', autocapitalize: 'off', autocomplete: 'off', spellcheck: false });
+  const word = el('input', { type: 'text', id: 'word', maxLength: 20, value: key || '', autocapitalize: 'off', autocomplete: 'off', spellcheck: false });
   const err = el('p', { className: 'err', role: 'alert', hidden: true });
+  const ask = el('div', { className: 'ask', hidden: true }, el('label', { htmlFor: 'word' }, '合言葉'), word); // 「招待だけ」のときに出す
   const send = el('button', { className: 'cta' }, '入る');
   page('WELCOME', '「好き」を、交換しにいく。', el('form', { className: 'fields door', onsubmit: async e => {
     e.preventDefault(); err.hidden = true; send.disabled = true;
     try { await store.join(name.value.trim(), word.value.trim()); await begin(); go(''); }
-    catch (e2) { err.textContent = e2.message; err.hidden = false; send.disabled = false; }
+    catch (e2) { err.textContent = e2.message; err.hidden = false; send.disabled = false; if (e2.message.includes('合言葉')) ask.hidden = false; }
   } },
     el('label', { htmlFor: 'who' }, 'あなたの呼び名'), el('small', {}, '出した「好き」に添えて、相手に見えます。'), name,
-    el('label', { htmlFor: 'word' }, '合言葉'), word,
-    el('p', { className: 'muted' }, `呼び名、書いた内容、写真は、YOINN の試験のためにネット上の保存先（Supabase）に保存され、交換した相手と、空間の案を見る人に見えます。住所や連絡先など、知られて困ることは書かないでください。運営の人には、使った日時、出した数、つくった空間、「泊まってみたい」を付けた記録も見えます。保存先の管理者は、書いた内容と写真も見ることができます。退会すると、すべて消えます。`),
+    ask,
+    el('p', { className: 'muted' }, `YOINN は試作中です。呼び名、書いた内容、写真は、ネット上の保存先（Supabase）に保存され、交換した相手と、空間の案を見る人に見えます。住所や連絡先など、知られて困ることは書かないでください。運営の人には、使った日時、出した数、つくった空間、「泊まってみたい」を付けた記録も見えます。保存先の管理者は、書いた内容と写真も見ることができます。ほかの人が嫌な思いをする内容は、運営が消すことがあります。退会すると、すべて消えます。`),
     err, send));
 }
 async function begin() {

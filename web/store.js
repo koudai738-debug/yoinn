@@ -113,6 +113,8 @@ const onlineStore = () => {
     vote: (id, on) => act('vote', { id, on }),
     report: () => rpc('report'),
     appoint: (name, on) => act('appoint', { name, on }),
+    door: on => act('door', { on }),
+    expel: name => act('expel', { name }),
     async leave() { await rpc('leave'); forget(); }
   };
 };
