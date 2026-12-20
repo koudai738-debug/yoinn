@@ -74,17 +74,39 @@ function chosenSpace(spaces) { // 「泊まってみたい」がいちばん集�
   return spaces.reduce((best, v, i) => v.voters.length > spaces[best].voters.length ? i : best, 0);
 }
 async function scene(mode, again) {
-  const { mine, got, spaces, unmet } = await store.all();
+  const d = await store.all(), { mine, got, spaces, unmet } = d;
   if (!galaxy) galaxy = createGalaxy({
-    open: s => s.sample ? detail(s) : go('suki=' + s.id),
+    open: s => s.sample ? detail(s) : s.only ? openShared(s) : go('suki=' + s.id),
     space: v => v.sample ? spaceSheet(v) : go('kukan=' + v.id),
-    room, lottery, overlap, moods: moodSheet,
+    spaces: spacesSheet, room, lottery, overlap, moods: moodSheet,
     exchange: () => go('koukan'), make: () => go('tsukuru')
   });
   if (!galaxy.box.isConnected) app.replaceChildren(galaxy.box);
   app.className = '';
   const list = spaces.length ? spaces : mode === 'taizai' ? SAMPLE_ROOMS : SAMPLE_SPACES;
-  galaxy.go(mode, { items: [...mine, ...got], pairs: got.map(g => [g.with, g.id]), spaces: list, unmet, chosen: chosenSpace(list) }, again);
+  galaxy.go(mode, { items: [...mine, ...got], pairs: got.map(g => [g.with, g.id]), groups: peopleOf(d), spaces: list, unmet, chosen: chosenSpace(list) }, again);
+}
+// 銀河空間の集まり。人ごとに、自分に見えている「好き」だけを集める（自分のもの、届いたもの、公開された空間に入っているもの）
+function peopleOf({ mine, got, spaces, people }) {
+  const others = new Map(), have = new Set([...mine, ...got].map(s => s.id));
+  const add = s => others.set(s.from, [...(others.get(s.from) || []), s]);
+  [...got].reverse().forEach(add);
+  [...spaces].reverse().forEach(v => v.items.forEach(s => { if (s.got && !have.has(s.id)) { have.add(s.id); add({ ...s, only: true }); } }));
+  const list = [{ name: 'あなた', note: mine.length ? '' : '「好き」を出すと、ここに集まります', items: mine }, ...[...others].map(([name, items]) => ({ name, items }))];
+  if (have.size < ENOUGH) list.push(...SAMPLE_PEOPLE);
+  const unknown = Math.min(12, Math.max(0, (people || 0) - 1 - others.size));
+  return [...list, ...Array.from({ length: unknown }, (_, i) => ({ name: 'unknown' + i, unknown: true, items: [] }))];
+}
+async function openShared(s) {
+  const { spaces } = await store.all();
+  detail(s, false, spaces.filter(v => v.items.some(x => x.id === s.id)));
+}
+async function spacesSheet() {
+  const { spaces } = await store.all(), list = spaces.length ? spaces : SAMPLE_SPACES;
+  openSheet(eyebrow('GALAXY', '空間案'), el('h2', {}, '「好き」を組み合わせた空間'),
+    ...list.map(v => el('button', { type: 'button', className: 'history', onclick: () => v.sample ? spaceSheet(v) : go('kukan=' + v.id) },
+      pic(v.items[0]), el('span', {}, el('b', {}, v.title), el('small', {}, v.sample ? '見本' : v.own ? 'あなたの空間' : v.by + 'の空間')), el('span', {}, '→'))),
+    el('button', { type: 'button', className: 'cta', onclick: () => go('tsukuru') }, '空間をつくる'));
 }
 function moodSheet() {
   const pick = g => { saveMood(g); sheet.close(); scene('hyoryu', true); };
@@ -267,7 +289,7 @@ function detail(s, arrived, spaces = []) {
     part('出会った場所', s.memory), part('置きたい空間', s.place),
     s.heard?.length ? el('p', { className: 'thanks' }, `${s.heard.join('、')}から、ありがとうが届きました`) : null,
     ...spaces.map(v => el('p', {}, el('a', { className: 'link', href: '#kukan=' + v.id }, `空間「${v.title}」に使われています　→`))),
-    s.got && !s.sample ? toggle(s.hibiita, ['ありがとうを贈る', '贈りました　✓'], on => store.hibiita(s.id, on)) : null,
+    s.got && !s.sample && !s.only ? toggle(s.hibiita, ['ありがとうを贈る', '贈りました　✓'], on => store.hibiita(s.id, on)) : null,
     !s.got && !s.sample ? el('button', { className: 'link quiet', type: 'button', onclick: async () => {
       if (!confirm(`「${s.name}」を取り下げますか？ 元に戻せません。`)) return;
       try { await store.remove(s.id); sheet.close(); } catch (e) { toast(e.message); }
@@ -332,7 +354,7 @@ async function curate() {
     send.disabled = true;
     try {
       const id = await store.make({ title: title.value.trim(), story: story.value.trim(), items: picked.map(s => s.id) });
-      known.add(id); under = 'ginga'; await scene('ginga'); galaxy.show(id); go('kukan=' + id);
+      known.add(id); under = 'ginga'; await scene('ginga'); go('kukan=' + id);
     } catch (e2) { fail(e2.message); }
   } }, el('h2', {}, '写真を選ぶ'), count, el('div', { className: 'choose' }, ...boxes),
     el('label', { htmlFor: 'title' }, '空間の名前'), title,

@@ -105,9 +105,8 @@ function favorite() {
   return score.indexOf(Math.max(...score));
 }
 
-// 空間の案の置き場所と、写真の並べ方（[横, 縦, 大きさ]。6枚まで）
+// 滞在空間の置き場所と、写真の並べ方（[横, 縦, 大きさ]。6枚まで）
 const spaceSpot = i => [{ x: .26, y: .57 }, { x: .56, y: .26 }, { x: .75, y: .68 }][i] || { x: .5 + .4 * Math.cos(i * 2.4), y: .5 + .36 * Math.sin(i * 2.4) };
-const COLLAGE = [[-.19, -.02, .84], [.49, -.32, .45], [.43, .24, .49], [-.78, -.24, .34], [-.78, .18, .38], [.02, -.64, .34]];
 const ROOM = [[0, -.07, 1.14], [-.7, -.6, .34], [.69, -.43, .28], [-.74, .16, .28], [.74, .14, .34], [.1, -.8, .24]];
 
 // on には、地図の上で選ばれたときにすることを渡す（app.js）
@@ -116,18 +115,20 @@ function createGalaxy(on) {
   const btn = (text, onclick, label) => el('button', { type: 'button', onclick, ...(label ? { 'aria-label': label } : {}) }, text);
   const c = el('canvas', { tabIndex: 0, role: 'img', 'aria-label': '感性の地図。矢印キーで移動、プラスとマイナスで拡大と縮小、Enterで近くの感性へ。あなたに関わる「好き」は、マイページでも読めます。' });
   const place = el('div', { className: 'place' }), hint = el('div', { className: 'key' }), out = el('output');
-  const read = el('button', { type: 'button', className: 'chip right', hidden: true, onclick: () => map.active && on.open(map.active.s) }, '写真と言葉を見る ↗');
+  const read = el('button', { type: 'button', className: 'chip right', hidden: true, onclick: () => current() && on.open(current().s) }, '写真と言葉を見る ↗');
   const picker = el('button', { type: 'button', className: 'chip left', hidden: true, onclick: () => on.moods() });
   const manage = el('button', { type: 'button', className: 'chip right', hidden: true });
-  const path = el('div', { className: 'pathbar', hidden: true }, btn('次の感性へ　→', () => next()), btn('重なる空間', () => map.active && on.overlap(map.active.s)));
+  const path = el('div', { className: 'pathbar', hidden: true }, btn('次の感性へ　→', () => mode === 'ginga' ? nextStar() : next()), btn('重なる空間', () => current() && on.overlap(current().s)));
   const dock = el('div', { className: 'pathbar', hidden: true });
   const box = el('section', { className: 'space' }, c, place, picker, read, manage, hint, path, dock,
     el('div', { className: 'tools' }, btn('−', () => scale(.56, W / 2, mid(), 0, 0, true), '縮小'), out,
       btn('＋', () => scale(1.8, W / 2, mid(), 0, 0, true), '拡大'), btn('全体', () => overview())));
   const ctx = c.getContext('2d'), cam = map.cam, motion = !matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let mode = '', data = { items: [], pairs: [], spaces: [], unmet: 0, chosen: 0 }, zone = -1, spot = 0, targets = [], arrival = 0;
+  let mode = '', data = { items: [], pairs: [], groups: [], spaces: [], unmet: 0, chosen: 0 }, zone = -1, spot = 0, targets = [], arrival = 0;
   let W = 0, H = 0, mobile = false, raf = 0, tween = null, velocity = [0, 0], last = 0, clock = 0, timer, visible = [];
-  const drag = new Map();
+  let groups = [], nodes = [], star = null, seat = -1; // 銀河空間の集まり、写真、選んでいる写真、見ている集まり
+  const drag = new Map(), seen = new Set();
+  const current = () => mode === 'ginga' ? star : map.active;
   const points = () => [...map.base, ...map.more, ...map.real];
   const inSpaces = () => mode === 'ginga' || mode === 'taizai';
   const samples = () => map.real.length < ENOUGH;
@@ -166,6 +167,7 @@ function createGalaxy(on) {
     fly(p.x + (p.x - .5) * f, p.y + (p.y - .5) * f, z);
   }
   function overview() {
+    if (mode === 'ginga') { wholeGalaxy(); return; }
     let l = 0, r = 1, t = 0, b = 1;
     for (const p of points()) { l = Math.min(l, p.x - .02); r = Math.max(r, p.x + .02); t = Math.min(t, p.y - .02); b = Math.max(b, p.y + .02); }
     map.active = null;
@@ -207,12 +209,13 @@ function createGalaxy(on) {
 
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
     const [hx, hy] = screen({ x: -.1, y: -.1, d: 1 });
-    ctx.globalAlpha = clamp((5 - z) / 3.5); ctx.drawImage(haze, hx, hy, vw() * z * 1.2, vh() * z * 1.2); ctx.globalAlpha = 1;
+    const soft = mode === 'ginga' ? .22 : 1; // 銀河空間では、集まりが見えるように背景を薄くする
+    ctx.globalAlpha = clamp((5 - z) / 3.5) * soft; ctx.drawImage(haze, hx, hy, vw() * z * 1.2, vh() * z * 1.2); ctx.globalAlpha = 1;
     if (z < 9) for (const p of dust) {
       const [x, y] = screen(p);
       if (x < 0 || x > W || y < 0 || y > H) continue;
       const size = (.5 + p.r * 1.3) * Math.min(1.8, Math.sqrt(z));
-      ctx.fillStyle = `rgba(${INK[p.g]},${(.17 + .48 * p.r) * clamp((9 - z) / 6)})`;
+      ctx.fillStyle = `rgba(${INK[p.g]},${(.17 + .48 * p.r) * clamp((9 - z) / 6) * (soft + 1) / 2})`;
       ctx.fillRect(x, y, size, size);
     }
     visible = [];
@@ -228,10 +231,10 @@ function createGalaxy(on) {
       p.size = Math.min(mobile ? 144 : 183, level * (mobile ? 10 : 12));
       if (x > -190 && x < W + 190 && y > -210 && y < H + 160) visible.push(p);
     }
-    if (z < 4.5) for (const [a, b] of strands) thread(a, b, `rgba(${INK[a.g]},${clamp((4.5 - z) * .092)})`, .65);
+    if (z < 4.5) for (const [a, b] of strands) thread(a, b, `rgba(${INK[a.g]},${clamp((4.5 - z) * .092) * soft})`, .65);
     if (inSpaces()) {
-      for (const p of visible) { ctx.fillStyle = `rgba(${INK[p.g]},.38)`; ctx.beginPath(); ctx.arc(p.sx, p.sy, 1.3 + p.r * 2.2, 0, 7); ctx.fill(); }
-      drawSpaces(now);
+      for (const p of visible) { ctx.fillStyle = `rgba(${INK[p.g]},${mode === 'ginga' ? .2 : .38})`; ctx.beginPath(); ctx.arc(p.sx, p.sy, 1.3 + p.r * 2.2, 0, 7); ctx.fill(); }
+      if (mode === 'ginga') drawStars(now); else drawSpaces(now);
     } else drawPoints();
     out.textContent = Math.round(z * 100) + '%';
   }
@@ -294,7 +297,7 @@ function createGalaxy(on) {
       const y = p.sy + p.size / 2 + 12, x = clamp(p.sx, w / 2 + 4, W - w / 2 - 4);
       if (p.sx < 18 || p.sx > W - 18 || y < 0 || y > H - 48) continue;
       const covers = q => q !== p && Math.abs(q.sx - x) < w / 2 + q.size * q.mix / 2 + 5 && Math.abs(q.sy - y - 32) < q.size * q.mix / 2 + 42;
-      if (p !== map.active && (y > H - (mobile ? 155 : 115) || visible.some(covers))) continue;
+      if (p !== current() && (y > H - (mobile ? 155 : 115) || visible.some(covers))) continue;
       if (taken.some(([a, b]) => Math.abs(a - x) < w && Math.abs(b - y) < 82)) continue;
       taken.push([x, y]);
       ctx.save();
@@ -310,23 +313,142 @@ function createGalaxy(on) {
       ctx.restore();
     }
   }
-  // 銀河空間と滞在空間
+  // ---- 銀河空間：ひとりの「好き」が、その人の中心になる「好き」のまわりに集まる。その集まりがいくつも浮かんで、銀河になる ----
+  // 置き場所は、縦と横で同じ長さの単位（unit）で決める。まんなか（0, 0）が自分。
+  const unit = () => Math.min(vw(), vh());
+  const onMap = (x, y) => ({ x: .5 + x * unit() / vw(), y: .5 + y * unit() / vh(), d: 1 });
+  const share = (a, b) => moodsOf(a.s).find(g => moodsOf(b.s).includes(g));
+  function arrange() {
+    const wide = Math.sqrt(clamp(vw() / vh(), .62, 1.9)), key = star?.key, here = groups[seat]?.name;
+    groups = []; nodes = [];
+    data.groups.forEach((g, i) => {
+      // まんなかは、その人のほかの「好き」といちばん多くつながるもの。
+      // まわりは、感性の近いものが隣に並ぶように、領域の順に輪の上へ置く。7つ目からは外側の輪へ
+      const ties = s => g.items.filter(o => related(s, o)).length;
+      const core = g.items.reduce((a, b) => a && ties(a) >= ties(b) ? a : b, null);
+      const items = g.items.filter(s => s !== core).sort((a, b) => moodsOf(a)[0] - moodsOf(b)[0]), seats = [];
+      let rings = 0;
+      while (seats.length < items.length) {
+        const n = Math.min(++rings * 6, items.length - seats.length), r = .06 + rings * .13;
+        for (let j = 0; j < n; j++) { const a = i * .9 - Math.PI / 2 + j / n * Math.PI * 2; seats.push([Math.cos(a) * r, Math.sin(a) * r]); }
+      }
+      const r = g.unknown ? .13 : rings ? .18 + rings * .13 : .2;
+      let x = 0, y = 0;
+      for (let n = 0; n < 3000; n++) {
+        x = Math.cos(n * 2.39996) * .05 * Math.sqrt(n) * wide; y = Math.sin(n * 2.39996) * .05 * Math.sqrt(n) / wide;
+        if (groups.every(o => Math.hypot(o.x - x, o.y - y) > o.r + r)) break;
+      }
+      const own = items.map((s, j) => ({ key: i + g.name + s.id, s, g: moodsOf(s)[0], group: groups.length, x: x + seats[j][0], y: y + seats[j][1], mix: 1, text: 1 }));
+      if (core) own.unshift({ key: i + g.name + core.id, s: core, g: moodsOf(core)[0], group: groups.length, x, y, mix: 1, text: 1, core: true });
+      const count = MOODS.map((_, m) => own.filter(n => n.g === m).length);
+      groups.push({ ...g, x, y, r, nodes: own, main: count.indexOf(Math.max(...count)) });
+      nodes.push(...own);
+    });
+    star = nodes.find(n => n.key === key) || null;
+    seat = groups.findIndex(g => g.name === here);
+  }
+  function flyTo(x, y, z, time) { const p = onMap(x, y); fly(p.x, p.y, clamp(z, .28, 6), time); }
+  function wholeGalaxy(first) {
+    const l = Math.min(...groups.map(g => g.x - g.r)), r = Math.max(...groups.map(g => g.x + g.r));
+    const t = Math.min(...groups.map(g => g.y - g.r)), b = Math.max(...groups.map(g => g.y + g.r));
+    const z = Math.min(vw() / (r - l), (vh() - 80) / (b - t)) / unit(); // 下のボタンの分をあける
+    star = null; seat = -1;
+    if (first && mobile && z < .7) flyTo(0, 0, .7, 1060); else flyTo((l + r) / 2, (t + b) / 2 + 26 / z / unit(), z, 1060);
+  }
+  function landGroup(step) {
+    const list = groups.map((g, i) => i).filter(i => !groups[i].unknown), at = list.indexOf(seat);
+    seat = list[at < 0 ? (step > 0 ? 0 : list.length - 1) : (at + step + list.length) % list.length]; star = null;
+    const g = groups[seat];
+    flyTo(g.x, g.y, .82 * Math.min(W, vh()) / (g.r * 2 * unit()), 1060);
+  }
+  function visitStar(n) {
+    if (n === star) { on.open(n.s); return; }
+    star = n; seat = n.group; seen.add(n.key);
+    flyTo(n.x, n.y, Math.max(cam.z, mobile ? .95 : .8));
+  }
+  function nextStar() {
+    if (!star) return;
+    const score = n => seen.has(n.key) * 9 + (n.group === star.group) * 2 + Math.hypot(n.x - star.x, n.y - star.y);
+    const to = nodes.filter(n => n !== star && share(star, n) !== undefined).sort((a, b) => score(a) - score(b))[0];
+    if (to) visitStar(to);
+  }
+  function drawStars(now) {
+    const size = .105 * unit() * cam.z, fade = motion ? clamp((now - arrival) / 560) : 1, lit = n => !star || n === star || share(star, n) !== undefined;
+    if (fade < 1) request();
+    for (const n of nodes) { [n.sx, n.sy] = screen(onMap(n.x, n.y)); n.size = Math.min(size, 240) * (n.core ? 1.45 : 1) * (n === star ? 1.15 : 1); }
+    ctx.save(); ctx.textAlign = 'center';
+    groups.forEach((g, i) => {
+      const [x, y] = screen(onMap(g.x, g.y)), r = g.r * unit() * cam.z;
+      if (x < -r || x > W + r || y < -r || y > H + r) return;
+      ctx.globalAlpha = fade * (star && !g.nodes.some(lit) ? .35 : 1);
+      const glow = ctx.createRadialGradient(x, y, 0, x, y, r), color = INK[g.unknown ? i % 9 : g.main];
+      glow.addColorStop(0, `rgba(${color},${g.unknown ? .14 : .3})`); glow.addColorStop(.55, `rgba(${color},${g.unknown ? .07 : .15})`); glow.addColorStop(1, `rgba(${color},0)`);
+      ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+      if (g.unknown) { // まだ出会っていない人。人数だけがわかり、中身は見えない
+        for (let j = 0; j < 6; j++) { ctx.fillStyle = `rgba(${color},.5)`; ctx.beginPath(); ctx.arc(x + Math.cos(j * 2.4 + i) * r * (.25 + j * .08), y + Math.sin(j * 2.4 + i) * r * (.25 + j * .08), 1.6, 0, 7); ctx.fill(); }
+        if (r > 60) { ctx.font = '11px ' + SERIF; ctx.fillStyle = '#73786f'; ctx.fillText('まだ出会っていない人', x, y + r * .95); }
+        return;
+      }
+      for (const n of g.nodes) { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(n.sx, n.sy); ctx.strokeStyle = 'rgba(120,124,116,.28)'; ctx.lineWidth = .7; ctx.stroke(); }
+      // 同じ領域の「好き」どうしを結ぶ
+      MOODS.forEach((_, m) => {
+        const same = g.nodes.filter(n => moodsOf(n.s).includes(m));
+        same.forEach((n, j) => { if (j) thread(same[j - 1], n, `rgba(${INK[m]},.75)`, 1.3); });
+      });
+    });
+    ctx.globalAlpha = fade;
+    for (const [mine, got] of data.pairs) thread(nodes.find(n => n.s.id === mine), nodes.find(n => n.s.id === got), 'rgba(153,105,57,.7)', 1.2); // 交換した2つ
+    if (star) for (const n of nodes) { const m = n === star ? undefined : share(star, n); if (m !== undefined) thread(star, n, `rgba(${INK[m]},.9)`, 1.4); }
+    visible = nodes.filter(n => n.sx > -190 && n.sx < W + 190 && n.sy > -210 && n.sy < H + 160).sort((a, b) => (a === star) - (b === star));
+    for (const n of visible) {
+      const s = n.size;
+      ctx.globalAlpha = fade;
+      ctx.fillStyle = '#fff'; ctx.fillRect(n.sx - s / 2 - 2, n.sy - s / 2 - 2, s + 4, s + 4);
+      ctx.globalAlpha = fade * (lit(n) ? 1 : .22);
+      drawPhoto(ctx, n.s, n.sx, n.sy, s, request);
+      if (star && lit(n)) { ctx.strokeStyle = `rgb(${INK[n === star ? n.g : share(star, n)]})`; ctx.lineWidth = n === star ? 2 : 1.2; ctx.strokeRect(n.sx - s / 2 - 3, n.sy - s / 2 - 3, s + 6, s + 6); }
+    }
+    for (const g of groups) { // 名前は集まりの下に小さく添える。まわりには感性の名前
+      if (g.unknown) continue;
+      const [x, y] = screen(onMap(g.x, g.y)), k = unit() * cam.z, room = g.r * 1.5 * k;
+      if (room < 60 || x < -200 || x > W + 200 || y < -200 || y > H + 200) continue;
+      ctx.globalAlpha = fade * (star && !g.nodes.some(lit) ? .35 : 1);
+      const font = clamp(room / 13, 10, 15), low = y + (g.nodes.length ? (g.r - .02) * k + font * 1.8 : 0);
+      ctx.font = font + 'px ' + SERIF; ctx.lineWidth = 5; ctx.strokeStyle = '#ffffffd8'; ctx.fillStyle = '#4d544c';
+      const title = g.sample ? '見本　' + g.name : g.name;
+      ctx.strokeText(title, x, low, room); ctx.fillText(title, x, low, room);
+      if (g.note) { ctx.font = '11px ' + SERIF; ctx.strokeText(g.note, x, low + font * 1.5, room * 1.3); ctx.fillText(g.note, x, low + font * 1.5, room * 1.3); }
+      if (size < 44 || star) continue;
+      ctx.font = '12px ' + SERIF;
+      MOODS.forEach((name, m) => {
+        const n = g.nodes.find(n => n.g === m);
+        if (!n) return;
+        ctx.strokeText(name, n.sx, n.sy + n.size / 2 + 17); ctx.fillStyle = `rgb(${INK[m]})`; ctx.fillText(name, n.sx, n.sy + n.size / 2 + 17);
+      });
+    }
+    ctx.restore();
+    if (star) drawLabels([star]);
+    const g = groups[seat];
+    place.textContent = star ? `${MOODS[star.g]}　 /　 ${who(star.s)}` : g ? `銀河空間　 /　 ${g.sample ? '見本　' : ''}${g.name}` : '銀河空間';
+    read.hidden = path.hidden = !star; manage.hidden = dock.hidden = !!star;
+    hint.textContent = mobile || star ? '' : '写真をタップすると、響き合う「好き」がつながります';
+  }
+
+  // ---- 滞在空間 ----
   function drawSpaces(now) {
-    const stay = mode === 'taizai', list = data.spaces, fade = motion ? clamp((now - arrival) / 560) : 1;
+    const list = data.spaces, fade = motion ? clamp((now - arrival) / 560) : 1;
     if (fade < 1) request();
     targets = [];
     ctx.save(); ctx.textAlign = 'center';
-    for (const i of stay ? [spot] : list.map((_, i) => i).sort((a, b) => (a === spot) - (b === spot))) {
-      const v = list[i];
-      if (!v) continue;
-      const [x, y] = screen({ ...spaceSpot(i), d: 1 }), chosen = i === spot;
-      const size = Math.min(W * .49, H * .32, 275) * clamp(cam.z / (stay ? 5.6 : 2.65), .14, 1.48) * (chosen ? 1 : .68);
-      if (x < -size || x > W + size || y < -size || y > H + size) continue;
+    const v = list[spot];
+    if (v) {
+      const i = spot, [x, y] = screen({ ...spaceSpot(i), d: 1 });
+      const size = Math.min(W * .49, H * .32, 275) * clamp(cam.z / 5.6, .14, 1.48);
       const parts = v.items.slice(0, 6).map((s, j) => {
-        const [dx, dy, k] = (stay ? ROOM : COLLAGE)[j];
+        const [dx, dy, k] = ROOM[j];
         return { s, i, x: x + size * dx, y: y + size * dy + (motion ? Math.sin(clock + j * 3) * 2 : 0), w: size * k };
       });
-      ctx.globalAlpha = fade * (chosen ? 1 : .68);
+      ctx.globalAlpha = fade;
       for (const b of parts.slice(1)) {
         ctx.beginPath(); ctx.moveTo(parts[0].x, parts[0].y); ctx.quadraticCurveTo(b.x, y, b.x, b.y);
         ctx.strokeStyle = '#a4a99f'; ctx.lineWidth = .75; ctx.stroke();
@@ -338,15 +460,14 @@ function createGalaxy(on) {
       }
       if (size > 60) {
         const ty = y + size * .55 + 22, max = Math.min(W - 24, size * 1.9);
-        ctx.font = (chosen ? (mobile ? 16 : 20) : 13) + 'px ' + SERIF;
+        ctx.font = (mobile ? 16 : 20) + 'px ' + SERIF;
         const tw = Math.min(max, ctx.measureText(v.title).width);
         ctx.fillStyle = '#fffffff0'; ctx.fillRect(x - tw / 2 - 8, ty - 19, tw + 16, 28);
         ctx.fillStyle = '#343b34'; ctx.fillText(v.title, x, ty, max);
       }
     }
     ctx.restore();
-    const v = list[spot];
-    place.textContent = `${stay ? '滞在空間' : '銀河空間'}　 /　 ${!v ? '' : v.sample ? '見本' : v.own ? 'あなたの空間' : v.by + 'の空間'}`;
+    place.textContent = `滞在空間　 /　 ${!v ? '' : v.sample ? '見本' : v.own ? 'あなたの空間' : v.by + 'の空間'}`;
     hint.textContent = '';
   }
   function land(i) {
@@ -354,7 +475,7 @@ function createGalaxy(on) {
     if (!n) return;
     spot = (i + n) % n; map.active = null;
     const p = spaceSpot(spot);
-    fly(p.x, p.y, mode === 'taizai' ? 5.6 : 2.65, 1060);
+    fly(p.x, p.y, 5.6, 1060);
   }
 
   // 1回目のタップで近づき、もう一度タップすると、重なる感性を3つ広げる
@@ -403,7 +524,7 @@ function createGalaxy(on) {
   const targetAt = (x, y) => targets.slice().reverse().find(t => Math.abs(x - t.x) < t.w / 2 + 4 && Math.abs(y - t.y) < t.w / 2 + 4);
   function openSpot() {
     const v = data.spaces[spot];
-    if (v) (mode === 'taizai' ? on.room : on.space)(v);
+    if (v) on.room(v);
   }
   const pos = e => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height]; };
   const center = () => { const [a, b = a] = drag.values(); return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.hypot(a[0] - b[0], a[1] - b[1]) || 1]; };
@@ -415,7 +536,7 @@ function createGalaxy(on) {
   };
   c.onpointermove = e => {
     const p = pos(e);
-    if (!drag.has(e.pointerId)) { c.style.cursor = (inSpaces() ? targetAt(...p) : hit(...p)) ? 'pointer' : 'grab'; return; }
+    if (!drag.has(e.pointerId)) { c.style.cursor = (mode === 'taizai' ? targetAt(...p) : hit(...p)) ? 'pointer' : 'grab'; return; }
     if (!moved && Math.hypot(p[0] - origin[0], p[1] - origin[1]) < 5) return;
     dragTime = performance.now(); moved = true; c.style.cursor = 'grabbing';
     const a = center(); drag.set(e.pointerId, p);
@@ -429,18 +550,18 @@ function createGalaxy(on) {
     if (performance.now() - dragTime > 100) velocity = [0, 0];
     c.style.cursor = 'grab'; request();
     if (moved) return;
-    if (inSpaces()) {
-      const t = targetAt(...pos(e));
-      if (t && (t.i !== spot || cam.z < (mode === 'taizai' ? 4 : 2))) land(t.i); else if (t) openSpot();
+    if (mode === 'taizai') {
+      if (targetAt(...pos(e))) { if (cam.z < 4) land(spot); else openSpot(); }
       return;
     }
     const p = hit(...pos(e));
-    if (p) visit(p);
+    if (mode === 'ginga') { if (p) visitStar(p); else star = null; } // 何もない所をさわると、つながりを消す
+    else if (p) visit(p);
   };
   c.addEventListener('wheel', e => { e.preventDefault(); scale(Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .002)), ...pos(e)); }, { passive: false });
   c.onkeydown = e => {
     const k = e.key, far = p => Math.hypot(p.sx - W / 2, p.sy - mid());
-    if (k === 'Enter') { if (inSpaces()) openSpot(); else if (visible.length) visit(visible.reduce((a, b) => far(a) < far(b) ? a : b)); }
+    if (k === 'Enter') { if (mode === 'taizai') openSpot(); else if (mode === 'ginga' && star) on.open(star.s); else if (visible.length) (mode === 'ginga' ? visitStar : visit)(visible.reduce((a, b) => far(a) < far(b) ? a : b)); }
     else if (k === 'Home') overview();
     else if ('+=-'.includes(k)) scale(k === '-' ? .65 : 1.55);
     else if (k.startsWith('Arrow')) scale(1, W / 2, mid(), (k === 'ArrowLeft') * 60 - (k === 'ArrowRight') * 60, (k === 'ArrowUp') * 60 - (k === 'ArrowDown') * 60);
@@ -452,6 +573,7 @@ function createGalaxy(on) {
     if (!W) return;
     mobile = W < 720;
     const ratio = Math.min(devicePixelRatio || 1, 2);
+    if (mode === 'ginga') arrange();
     c.width = W * ratio; c.height = H * ratio; ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     request();
   }
@@ -470,7 +592,7 @@ function createGalaxy(on) {
       if (to === 'hyoryu') { manage.textContent = '交換の地図 ↗'; manage.onclick = () => on.exchange(); }
       if (to === 'ginga') {
         manage.textContent = '＋ 空間をつくる'; manage.onclick = () => on.make();
-        dock.replaceChildren(btn('←', () => land(spot - 1), '前の空間案'), btn('空間案を見る', openSpot), btn('→', () => land(spot + 1), '次の空間案'));
+        dock.replaceChildren(btn('←', () => landGroup(-1), '前の人の「好き」へ'), btn('空間案を見る', () => on.spaces()), btn('→', () => landGroup(1), '次の人の「好き」へ'));
       }
       if (to === 'taizai') {
         manage.textContent = '選ばれた空間案 ↗'; manage.onclick = () => data.spaces[spot] && on.space(data.spaces[spot]);
@@ -479,14 +601,13 @@ function createGalaxy(on) {
       if (!changed) { if (to === 'taizai' && spot !== d.chosen) land(d.chosen); request(); return; }
       arrival = performance.now();
       if (to === 'taizai') land(d.chosen);
-      else if (to === 'ginga') land(spot);
+      else if (to === 'ginga') wholeGalaxy(true);
       else if (to === 'home') { zone = -1; overview(); }
       else {
         zone = favorite(); map.active = null; picker.textContent = MOODS[zone] + '　⌄';
         const [x, y] = ANCHORS[zone], weight = p => Math.hypot(p.x - x, p.y - y) - (p.real ? .095 : 0);
         focus(points().filter(p => p.g === zone).sort((a, b) => weight(a) - weight(b))[0], mobile ? 4.25 : 3.35);
       }
-    },
-    show(id) { const i = data.spaces.findIndex(v => v.id === id); if (i >= 0) land(i); }
+    }
   };
 }

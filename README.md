@@ -10,6 +10,7 @@
 | 言葉、質問、画面の流れ | `web/app.js` |
 | 色、文字、大きさ、並び | `web/style.css` |
 | 感性の地図（点・写真・糸の動き） | `web/galaxy.js` |
+| 銀河空間の集まり（だれの何を出すか） | `web/app.js` の `peopleOf`、並べ方は `web/galaxy.js` の `arrange` |
 | 見本の写真 | `web/img/` |
 | 運営ページ（利用の様子） | `web/app.js` の `office` |
 | 見本の「好き」 | `web/samples.js` |
