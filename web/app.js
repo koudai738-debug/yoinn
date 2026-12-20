@@ -83,7 +83,7 @@ async function scene(mode, again) {
   });
   if (!galaxy.box.isConnected) app.replaceChildren(galaxy.box);
   app.className = '';
-  const list = spaces.length ? spaces : SAMPLE_SPACES;
+  const list = spaces.length ? spaces : mode === 'taizai' ? SAMPLE_ROOMS : SAMPLE_SPACES;
   galaxy.go(mode, { items: [...mine, ...got], pairs: got.map(g => [g.with, g.id]), spaces: list, unmet, chosen: chosenSpace(list) }, again);
 }
 function moodSheet() {
