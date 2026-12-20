@@ -10,6 +10,7 @@
 | 言葉、質問、画面の流れ | `web/app.js` |
 | 色、文字、大きさ、並び | `web/style.css` |
 | ひとつづきの世界（HOME・漂流空間・銀河空間の置き場所と動き） | `web/galaxy.js` |
+| あなたの空間の部屋と台（はじめの形、置き方、つくる画面） | `web/galaxy.js` の `roomOf`、`homeSeats`、`drawBlocks`、`grabMove` |
 | 銀河空間の集まり（だれの何を出すか） | `web/app.js` の `peopleOf`、並べ方は `web/galaxy.js` の `arrange` |
 | プロダクトの種類、白抜き（背景を消すしくみ） | `web/cutout.js` |
 | 自分の空間の並び（棚、種類の切り替え、ページ） | `web/galaxy.js` の `homeSeats` と `paintShelf` |

@@ -305,10 +305,13 @@ function cutSheet(cutter) {
     el('label', { htmlFor: 'thing' }, '名前（書かなくても置けます）'), name,
     err, el('button', { className: 'cta' }, '自分の空間に置く'), el('button', { type: 'button', className: 'link quiet', onclick: putSheet }, '別の写真にする')));
 }
+// お気に入りの度合いで、部屋の中の場所を変える
+const ranks = s => el('p', { className: 'links' }, ...[['いちばん手前に置く', true], ['奥に置く', false]].map(([t, first]) => el('button', { type: 'button', className: 'link', onclick: () => { galaxy.rank(s.id, first); sheet.close(); } }, t)));
 function draftSheet(s) {
   openSheet(eyebrow('HOME', 'まだ出していない「好き」'), el('div', { className: 'preview' }, pic(s)),
     el('h2', {}, s.name || sort(s) || '名前のないもの'), el('p', {}, 'まだ、あなたにしか見えません。'),
     el('button', { type: 'button', className: 'cta', onclick: () => { sheet.close(); go('dasu'); } }, '「好き」を出す　→'),
+    ranks(s),
     el('button', { type: 'button', className: 'link quiet', onclick: () => { drafts.drop(s.id); sheet.close(); } }, '自分の空間から外す'));
 }
 // 漂流空間へ運んだ写真に、理由を添える
@@ -377,6 +380,7 @@ function detail(s, arrived, spaces = []) {
       kept.has(s.id) ? el('button', { type: 'button', className: 'cta', onclick: () => { kept.set(s.id, false); if (under === '') flight = 'window'; sheet.close(); toast('自分の空間から外しました。漂流空間とマイページで見られます。'); } }, '自分の空間から外す')
         : el('button', { type: 'button', className: 'cta', onclick: () => { kept.set(s.id, true); flight = under === '' ? 'stay' : 'window'; sheet.close(); toast('自分の空間に加えました。'); } }, '自分の空間に加える')) : null,
     arrived && !kept.has(s.id) ? el('p', { className: 'muted' }, '加えなくても、漂流空間とマイページでいつでも見られます。') : null,
+    !arrived && onMap() && under === '' && !s.sample && !s.only && (!s.got || kept.has(s.id)) ? ranks(s) : null,
     !s.got && !s.sample ? el('button', { className: 'link quiet', type: 'button', onclick: async e => {
       if (!twice(e, `「${s.name}」を取り下げますか？ 元に戻せません。`)) return;
       try { await store.remove(s.id); sheet.close(); } catch (e) { toast(e.message); }

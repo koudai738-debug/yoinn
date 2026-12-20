@@ -46,7 +46,7 @@ header::after{content:"";width:104px}
 .tile{position:absolute;inset:0}
 
 /* 感性の地図 */
-.space{position:relative;overflow:hidden;height:calc(100dvh - var(--head) - var(--foot));min-height:380px;user-select:none;-webkit-user-select:none}
+.space{position:relative;overflow:hidden;height:calc(100dvh - var(--head) - var(--foot));min-height:250px;user-select:none;-webkit-user-select:none}
 .space canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab;outline-offset:-4px}
 .place,.key{position:absolute;left:5%;pointer-events:none}
 .place{top:8px;font:11px var(--latin);letter-spacing:.18em;color:var(--sub)}
@@ -245,3 +245,9 @@ body,header,nav{transition:background-color .9s}
 .haze,.haze header{background:#e9edee}
 @media (max-width:720px){.haze nav{background:#f3f5f5f5;border-color:#dde2e3}}
 @media (prefers-reduced-motion:reduce){body,header,nav,.space canvas,.space>*,#app.page{transition:none}}
+
+/* 部屋をつくる */
+.pathbar button:disabled{opacity:.35}
+.pathbar .main.end{margin-left:0}
+@media (max-width:519px){.pathbar button{padding:8px 13px}}
+@media (min-width:721px) and (max-width:1060px){[data-mode=home] .key{bottom:80px}}
