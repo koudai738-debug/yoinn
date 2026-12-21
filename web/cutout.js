@@ -4,8 +4,9 @@
 // 写真と一緒に相手へ届くので、保存先（Supabase）の形を変えなくてすむ。
 const KINDS = { chair: '椅子', desk: '机', light: '照明', plant: '植栽', goods: '小物' };
 
-function stamp(url, type) {
-  const head = 'data:image/jpeg;base64,', bin = atob(url.slice(head.length)), text = 'yoinn:' + type;
+// sheet：見本から置いたときの番号。細かい元の写真を使えるように、種類と一緒に書いておく
+function stamp(url, type, sheet) {
+  const head = 'data:image/jpeg;base64,', bin = atob(url.slice(head.length)), text = 'yoinn:' + type + (sheet ? '.' + sheet : '');
   return head + btoa(bin.slice(0, 2) + '\xff\xfe\x00' + String.fromCharCode(text.length + 2) + text + bin.slice(2));
 }
 // 'chair' など。白抜きでない写真は 'photo'
@@ -21,12 +22,27 @@ const isCut = s => typeOf(s) !== 'photo';
 
 // 白を透明にして、まわりの余白を落とした絵。もやの上でも、白い四角が出ない
 const cuts = new Map();
+const keyOf = s => s.sheet === undefined ? s.id : 'sheet' + s.sheet, cutReady = s => !!cuts.get(keyOf(s))?.solid;
+function sourceOf(s) { // 見本から置いたものなら、その番号
+  if (s.sheet !== undefined) return s.sheet;
+  if (s.from_ === undefined) { let m = null; try { m = /yoinn:[a-z]+\.(\d+)/.exec(atob((s.photo || '').split(',')[1]?.slice(0, 64) || '')); } catch { /* 読めない写真 */ } s.from_ = m && PRODUCTS.some(p => p.sheet === +m[1]) ? +m[1] : null; }
+  return s.from_;
+}
 function cutOf(s, done) {
-  const key = s.sheet === undefined ? s.id : 'sheet' + s.sheet;
+  const key = keyOf(s);
   if (cuts.has(key)) return cuts.get(key);
-  const img = imageOf(s, done);
-  if (!img || !img.naturalWidth) return null;
-  const { count, col, row } = s.photo ? { count: 1, col: 0, row: 0 } : sheetOf(s.sheet), side = img.naturalWidth / count, n = Math.min(640, Math.round(side));
+  let img = imageOf(s, done), sheet = sourceOf(s);
+  if (!img || !img.complete || !img.naturalWidth) return null; // 読み込みの途中では切り抜かない
+  if (sheet === null && [360, 560].includes(img.naturalWidth)) sheet = PRODUCTS.find(p => p.name === s.name && p.type === typeOf(s))?.sheet ?? null; // 番号を書く前に、見本から置いたもの
+  if (sheet >= 34) { // もともと背景が透明な写真は、そのまま使う
+    img = imageOf({ sheet }, done); if (!img.complete || !img.naturalWidth) return null;
+    const n = img.naturalWidth, c = el('canvas', { width: n, height: n }), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+    const p = g.getImageData(0, 0, n, n).data; let l = n, t = n, r = 0, b = 0;
+    for (let y = 0, i = 3; y < n; y++) for (let x = 0; x < n; x++, i += 4) if (p[i] > 24) { if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > b) b = y; }
+    const w = r - l + 1, h = b - t + 1, k = el('canvas', { width: w, height: h }); k.getContext('2d').drawImage(c, -l, -t);
+    const out = { c: k, w, h, solid: k }; cuts.set(key, out); return out;
+  }
+  const { count, col, row } = s.photo ? { count: 1, col: 0, row: 0 } : sheetOf(s.sheet), side = img.naturalWidth / count, n = Math.min(1000, Math.round(side));
   const c = el('canvas', { width: n, height: n }), g = c.getContext('2d', { willReadFrequently: true });
   g.drawImage(img, col * side, row * side, side, side, 0, 0, n, n);
   const d = g.getImageData(0, 0, n, n), p = d.data;
@@ -89,10 +105,10 @@ function cutImage(s) {
 // ---- 選んだ写真の背景を消す ----
 // まわりの色とつながっている所を背景とみなす。無地の背景ならきれいに抜ける。残りは指でなぞって直す
 async function createCutter(file) {
-  const bmp = await createImageBitmap(file), r = Math.min(1, 800 / Math.max(bmp.width, bmp.height));
+  const bmp = await createImageBitmap(file), r = Math.min(1, 1200 / Math.max(bmp.width, bmp.height));
   const W = Math.max(1, Math.round(bmp.width * r)), H = Math.max(1, Math.round(bmp.height * r)), N = W * H;
   const src = el('canvas', { width: W, height: H }), g = src.getContext('2d', { willReadFrequently: true });
-  g.drawImage(bmp, 0, 0, W, H);
+  g.imageSmoothingQuality = 'high'; g.drawImage(bmp, 0, 0, W, H);
   const p = g.getImageData(0, 0, W, H).data;
   let clear = 0;
   for (let i = 3; i < p.length; i += 4) if (p[i] < 128) clear++;
@@ -188,11 +204,15 @@ async function createCutter(file) {
       let l = W, t = H, rr = 0, b = 0;
       for (let i = 0; i < N; i++) if (m[i] > .5) { const x = i % W, y = i / W | 0; if (x < l) l = x; if (x > rr) rr = x; if (y < t) t = y; if (y > b) b = y; }
       if (rr <= l || b <= t) return null;
-      const w = rr - l + 1, h = b - t + 1, size = Math.max(w, h) * 1.08, n = Math.round(Math.min(800, Math.max(400, size))), k = n / size;
-      const c = el('canvas', { width: n, height: n }), q = c.getContext('2d');
+      const w = rr - l + 1, h = b - t + 1, size = Math.max(w, h) * 1.08;
+      let url = '';
+      for (const most of [1000, 860, 720]) { // 上限の中で、いちばん細かく残せる大きさを選ぶ
+      const n = Math.round(Math.min(most, Math.max(400, size))), k = n / size, c = el('canvas', { width: n, height: n }), q = c.getContext('2d'); q.imageSmoothingQuality = 'high';
       q.fillStyle = '#fff'; q.fillRect(0, 0, n, n);
       q.drawImage(view, l, t, w, h, (n - w * k) / 2, (n - h * k) / 2, w * k, h * k);
-      return stamp(small(c), type);
+      url = c.toDataURL('image/jpeg', .88); if (url.length <= 249900) break; url = small(c);
+      }
+      return stamp(url, type);
     }
   };
 }

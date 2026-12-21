@@ -21,7 +21,7 @@ const related = (a, b) => a.id !== b.id && moodsOf(a).some(g => moodsOf(b).inclu
 // 写真。見本は1枚にまとめた画像から切り出す。
 const images = new Map();
 function sheetOf(n) {
-  if (n >= 34) return { file: 'img/products.jpg', count: 4, col: (n - 34) % 4, row: Math.floor((n - 34) / 4) };
+  if (n >= 34) return { file: `img/p${n}.webp`, count: 1, col: 0, row: 0 }; // 白抜きのプロダクトは、細部まで見えるように1点ずつ
   const b = n >= 9, count = b ? 5 : 3, k = b ? n - 9 : n;
   return { file: b ? 'img/photos-b.jpg' : 'img/photos-a.jpg', count, col: k % count, row: Math.floor(k / count) };
 }
@@ -31,7 +31,7 @@ function imageOf(s, done) {
   const key = s.photo ? s.id : src;
   let img = images.get(key);
   if (!img) { img = new Image(); img.src = src; images.set(key, img); }
-  if (!img.complete && done && !img.waiting) { img.waiting = true; img.addEventListener('load', done, { once: true }); }
+  if (!img.complete && done) img.addEventListener('load', done, { once: true }); // 同じ done は、重ねて頼んでも1回だけ
   return img;
 }
 function drawPhoto(ctx, s, x, y, size, done) {
@@ -131,6 +131,7 @@ function createGalaxy(on) {
   const request = () => { if (!raf && box.isConnected) raf = requestAnimationFrame(draw); };
 
   // ---- 座標 ----
+  const sharp = () => { const d = devicePixelRatio || 1; return Math.min(3, Math.max(d, Math.min(2, Math.sqrt(9e6 / (W * H || 1))))); }; // 画面1点を、いくつの点で描くか。少なくとも2倍で描いて縮めるので、輪郭がなめらか
   const vw = () => W * .93, vh = () => H - (mobile ? 130 : 102), mid = () => H / 2 - (mobile ? 24 : 8) - (world === 'home' && mode !== 'taizai' ? H * .165 * (1 - side) * (1 - ease(swing)) : 0), unit = () => Math.min(vw(), vh());
   let cos = 1, sin = 0, side = 0, bend = 0; // いまの角度
   function aim() { const a = map.turn * Math.PI / 2; cos = Math.cos(a); sin = Math.sin(a); side = sin * sin; bend = Math.sin(a * 2); }
@@ -472,6 +473,7 @@ function createGalaxy(on) {
     }
     for (const i of ['x', 'y']) look[i] += (look['t' + i] - look[i]) * (1 - Math.exp(-dt / 380));
     if ((mode === 'home' || mode === 'hyoryu') && motion && !sheet.open && Math.hypot(look.tx - look.x, look.ty - look.y) > .01) request();
+    fresh = 0;
     if (solid3()) { // 見る向きと、持ち上げたときの浮きぐあい
       const f = motion ? 1 - Math.exp(-dt / 300) : 1, still = held || grab || editing || !motion, gx = still ? orb.x : look.x * .045 + Math.sin(clock * 1.3) * .014, gy = still ? orb.y : -look.y * .02;
       for (const [i, goal] of [['yaw', orb.ty], ['pitch', orb.tp], ['x', gx], ['y', gy]]) { const d = goal - orb[i]; if (Math.abs(d) > .0004) { orb[i] += d * f; if (world === 'home' && !sheet.open) request(); } }
@@ -661,16 +663,17 @@ function createGalaxy(on) {
   }
   // ---- 立体の部屋（room3d.js）。丸窓の所は穴があいていて、先に描いた空が見える ----
   const sunOf = () => { const t = clamp(map.home.room.sun ?? .2), q = -1.25 + 2.5 * t, up = .85 + .5 * Math.sin(Math.PI * t), n = Math.hypot(.8, up); return [Math.sin(q) * .8 / n, -up / n, -Math.cos(q) * .8 / n]; };
-  const in3 = n => n.home && n.on > .02 && isCut(n.s) && !!cutOf(n.s, relay);
+  let fresh = 0; // 切り抜きの用意は重いので、1コマにひとつずつ
+  const in3 = n => { if (!n.home || n.on <= .02 || !isCut(n.s)) return false; if (cutReady(n.s)) return true; if (fresh) { request(); return false; } const cut = cutOf(n.s, relay); if (cut) { solidOf(cut); fresh = 1; } return !!cut; };
   const cards = () => map.nodes.filter(in3).map(n => { const cut = cutOf(n.s), size = n.sizeA * (.55 + .45 * n.on) * (1 + .05 * clamp(n.lift || 0)), [w, h] = cutBox(cut, n.s, size); return { id: n.s.id, canvas: solidOf(cut), x: n.ax, y: n.ay + n.sizeA / 2 - (n.lift || 0) * .05, z: ROOM_L / n.f, w, h, alpha: n.on, cord: n.how === 'hang', stand: n.how === 'floor' }; });
   function model(v, { at, alpha = 1, ...more } = {}) { // at：部屋の中の位置を [横, 縦, 遠さ] に変える式
     at ||= (x, y, D) => { const [X, Y, Z] = spun(x, y, D, v); return [X - v.x, Y - v.y, Z - (v.go || 0)]; };
     const o = at(0, 0, 0), d = [at(1, 0, 0), at(0, 1, 0), at(0, 0, 1)], m = [0, 1, 2].map(i => [d[0][i] - o[i], d[1][i] - o[i], d[2][i] - o[i], o[i]]);
     const det = (a, b, c) => a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]), T = m.map(r => -r[3]), swap = i => m.map((r, j) => r.slice(0, 3).map((q, k) => k === i ? T[j] : q)), D0 = det(...m.map(r => r.slice(0, 3))) || 1e-9, eye = [0, 1, 2].map(i => det(...swap(i)) / D0);
-    const { a, b } = room, [wx, wy] = spotOf(), [yaw] = turned_(v), ratio = Math.min(devicePixelRatio || 1, 2);
+    const { a, b } = room, [wx, wy] = spotOf(), [yaw] = turned_(v), ratio = sharp();
     const blocks = live.filter(q => q.h > .002).map(q => ({ l: q.round ? (q.u - wideOf(q)) * a : Math.max(-a, (q.u - q.w) * a), r: q.round ? (q.u + wideOf(q)) * a : Math.min(a, (q.u + q.w) * a), n: Math.max(.02, depth(q.t - q.d)) * ROOM_L, f: (q.round ? depth(q.t + q.d) : Math.min(1, depth(q.t + q.d))) * ROOM_L, h: q.h * b, round: !!q.round }));
-    const more_ = deep3.draw({ a, b, blocks, hole: [wx, wy, winR()], cards: cards(), sun: sunOf(), m, eye: [eye[0], eye[1], eye[2] * ROOM_L], k: v.k, cx: v.cx, cy: v.cy, W, H, ratio, face: [Math.cos(yaw), Math.sin(yaw)], fine: !mobile, bake: !pass, grid: (n => n < .01 ? 0 : n)(lines), ...more });
-    ctx.save(); ctx.globalAlpha = alpha * (1 - side) ** 1.5; ctx.drawImage(deep3.canvas, 0, 0, W, H); ctx.restore();
+    const more_ = deep3.draw({ a, b, blocks, hole: [wx, wy, winR()], cards: cards(), sun: sunOf(), m, eye: [eye[0], eye[1], eye[2] * ROOM_L], k: v.k, cx: v.cx, cy: v.cy, W, H, ratio, face: [Math.cos(yaw), Math.sin(yaw)], bake: !pass, grid: (n => n < .01 ? 0 : n)(lines), ...more });
+    ctx.save(); ctx.globalAlpha = alpha * (1 - side) ** 1.5; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(deep3.canvas, 0, 0); ctx.restore(); // 点と点をぴったり合わせて写す。伸び縮みさせると、ぼける
     if (more_ && !pass) request();
   }
   let lines = 0; // 床の目もり。模様替えのときと、つかんでいるときだけ出る
@@ -884,6 +887,7 @@ function createGalaxy(on) {
   }
   const share = (a, b) => a.s && b.s && !a.s.draft && !b.s.draft ? moodsOf(a.s).find(g => moodsOf(b.s).includes(g)) : undefined;
   function halo(x, y, r, color, power) {
+    if (!(r > 0)) return;
     const glow = ctx.createRadialGradient(x, y, 0, x, y, r);
     glow.addColorStop(0, `rgba(${color},${power})`); glow.addColorStop(.6, `rgba(${color},${power * .5})`); glow.addColorStop(1, `rgba(${color},0)`);
     ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
@@ -1258,7 +1262,7 @@ function createGalaxy(on) {
     if (!w || (w === W && h === H)) { request(); return; }
     const turned = W && (W !== w || H !== h);
     if (!W && w < 720) orb.ty *= .6; W = w; H = h; mobile = W < 720;
-    const ratio = Math.min(devicePixelRatio || 1, 2);
+    const ratio = sharp();
     c.width = W * ratio; c.height = H * ratio; ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     if (mode) arrange();
     if (turned && mode === 'home' && !pass) { stand(1); } // 画面の大きさが変わったら、部屋を合わせ直す

@@ -275,7 +275,7 @@ function putSheet() {
     el('small', {}, 'ひとつだけが写った、無地の背景の写真だと、きれいに抜けます。'),
     el('p', { className: 'ask' }, el('small', {}, '見本で試す')),
     el('div', { className: 'samples five' }, ...[0, 3, 7, 9, 13, 1, 5, 6, 10, 12].map(n => el('button', { type: 'button', 'aria-label': `見本「${PRODUCTS[n].name}」を置く`, onclick: async () => {
-      try { drafts.add(stamp(await cut(PRODUCTS[n]), PRODUCTS[n].type), PRODUCTS[n].name); sheet.close(); } catch { fail(FULL); }
+      try { drafts.add(stamp(await cut(PRODUCTS[n]), PRODUCTS[n].type, PRODUCTS[n].sheet), PRODUCTS[n].name); sheet.close(); } catch { fail(FULL); }
     } }, pic(PRODUCTS[n])))),
     err);
 }
@@ -365,8 +365,8 @@ async function releaseSheet(s) {
 async function cut(s) {
   const img = imageOf(s);
   await img.decode();
-  const { count, col, row } = sheetOf(s.sheet), side = img.naturalWidth / count, c = el('canvas', { width: side, height: side });
-  c.getContext('2d').drawImage(img, col * side, row * side, side, side, 0, 0, side, side);
+  const { count, col, row } = sheetOf(s.sheet), side = img.naturalWidth / count, n = Math.min(side, 700), c = el('canvas', { width: n, height: n }), g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, n, n); g.imageSmoothingQuality = 'high'; g.drawImage(img, col * side, row * side, side, side, 0, 0, n, n);
   return small(c);
 }
 

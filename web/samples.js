@@ -1,5 +1,5 @@
 // 見本の写真と言葉。実在の人の「好き」ではない。
-// sheet：写真の番号（0〜8 は img/photos-a.jpg、9〜33 は img/photos-b.jpg、34〜49 は白抜きの img/products.jpg の中の位置）
+// sheet：写真の番号（0〜8 は img/photos-a.jpg、9〜33 は img/photos-b.jpg、34〜49 は白抜きの img/p34.webp〜p49.webp）
 // moods：地図のどの領域に置くか（galaxy.js の MOODS の番号）
 const SAMPLES = [
   { id: 's1', sheet: 0, moods: [0, 3], name: '重なる青い山', why: '山の輪郭が遠くなるほど、呼吸が深くなった。' },
@@ -36,7 +36,7 @@ const SAMPLES = [
   { id: 's32', sheet: 31, moods: [3, 4], name: '細い廊下', why: '細い廊下の先の緑に、目が吸い寄せられた。' },
   { id: 's33', sheet: 32, moods: [8, 7], name: '赤い葉', why: '赤い葉が一枚だけ、光を通していた。' },
   { id: 's34', sheet: 33, moods: [0, 8], name: '水面の月', why: '水面に映る月を見て、夜の静けさを知った。' },
-  // ここからプロダクト。白抜きの写真（img/products.jpg）。type は種類（cutout.js の KINDS）
+  // ここからプロダクト。白抜きの写真（img/p34.webp〜p49.webp）。type は種類（cutout.js の KINDS）
   { id: 'p1', sheet: 34, type: 'chair', moods: [6, 3], name: '木枠のラウンジチェア', why: '腕をのせる木の幅に、ゆっくり座る時間を感じた。' },
   { id: 'p2', sheet: 35, type: 'chair', moods: [6, 5], name: '背もたれの丸い椅子', why: '背中に沿う一本の木に、つくった人の手を感じた。' },
   { id: 'p3', sheet: 36, type: 'chair', moods: [2, 6], name: '三本脚のスツール', why: '台所の隅で、祖母が座っていた椅子を思い出した。' },

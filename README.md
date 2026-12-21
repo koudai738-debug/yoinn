@@ -22,7 +22,7 @@
 | 銀河空間の集まり（だれの何を出すか） | `web/app.js` の `peopleOf`、並べ方は `web/galaxy.js` の `arrange` |
 | プロダクトの種類、白抜き（背景を消すしくみ） | `web/cutout.js` |
 | 自分の空間の並び（棚、種類の切り替え、ページ） | `web/galaxy.js` の `homeSeats` と `paintShelf` |
-| 見本の写真 | `web/img/`（`products.jpg` は、白い背景の見本を16個並べた1枚） |
+| 見本の写真 | `web/img/`（`p34.webp`〜`p49.webp` は、背景が透明なプロダクトの見本。細部を保つため1点ずつ） |
 | 運営ページ（利用の様子） | `web/app.js` の `office` |
 | 見本の「好き」 | `web/samples.js` |
 | つなぎ先（Supabase） | `web/config.js` |
