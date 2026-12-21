@@ -87,12 +87,15 @@ void main(){
   v=min(v,1.01);v+=(hash(gl_FragCoord.xy)-.5)/255.;
   o=vec4(vec3(v)*vec3(1.,.998,.994),1.);
 }`);
-    card = program(place + `in vec2 q;uniform vec3 at,right;uniform vec2 box;out vec2 f;void main(){f=q;gl_Position=put(at+right*(q.x-.5)*box.x-vec3(0.,(1.-q.y)*box.y,0.));}`, `in vec2 f;out vec4 o;uniform sampler2D pic;uniform float alpha;uniform vec4 flat_;void main(){o=(flat_.a>0.?flat_:texture(pic,f,-.75))*alpha;}`);
+    card = program(place + `uniform vec3 at,right;uniform vec2 box;uniform vec4 pose;uniform float grip;out vec2 f;
+void main(){vec2 g=vec2(float(gl_VertexID&1),float(gl_VertexID>>1)/16.);f=g; // 写真を横に16段に分けて、かたむけ、しならせ、つぶす。pose：かたむき、しなり、横、縦
+  vec2 v=vec2((g.x-.5)*box.x,(1.-g.y)*box.y);v.x+=pose.y*box.y*(1.-g.y)*(1.-g.y);v*=pose.zw;v.y-=grip;float c=cos(pose.x),s=sin(pose.x);v=vec2(v.x*c-v.y*s,v.x*s+v.y*c);v.y+=grip;
+  gl_Position=put(at+right*v.x-vec3(0.,v.y,0.));}`, `in vec2 f;out vec4 o;uniform sampler2D pic;uniform float alpha;uniform vec4 flat_;void main(){o=(flat_.a>0.?flat_:texture(pic,f,-.75))*alpha;}`);
   } catch (e) { console.warn('立体の部屋を使えません', e); return null; }
 
   const unit = gl.createBuffer(), quad = gl.createVertexArray(), mesh = gl.createBuffer(), walls = gl.createVertexArray();
   gl.bindVertexArray(quad); gl.bindBuffer(gl.ARRAY_BUFFER, unit); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
-  for (const g of [bake, card]) { const i = gl.getAttribLocation(g.p, 'q'); gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 2, gl.FLOAT, false, 0, 0); }
+  for (const g of [bake]) { const i = gl.getAttribLocation(g.p, 'q'); gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 2, gl.FLOAT, false, 0, 0); }
   gl.bindVertexArray(walls); gl.bindBuffer(gl.ARRAY_BUFFER, mesh);
   [['p', 3, 0], ['n', 3, 12], ['m', 3, 24], ['e', 4, 36]].forEach(([name, n, off]) => { const i = gl.getAttribLocation(solid.p, name); if (i >= 0) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 52, off); } });
   const texture = (mip) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; };
@@ -198,8 +201,9 @@ void main(){
       for (const q of [...s.cards].sort((p, t) => far(t) - far(p))) {
         let pic = pics.get(q.id); if (!pic || pic.from !== q.canvas) { if (pic) gl.deleteTexture(pic.t); pic = { t: texture(true), from: q.canvas }; gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, q.canvas); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.generateMipmap(gl.TEXTURE_2D); pics.set(q.id, pic); }
         gl.uniform3f(card.u('right'), s.face[0], 0, s.face[1]); gl.uniform1f(card.u('alpha'), q.alpha);
-        if (q.cord) { gl.uniform3f(card.u('at'), q.x, q.y - q.h * .985, q.z); gl.uniform2f(card.u('box'), .0015, s.b * 4); gl.uniform4f(card.u('flat_'), .19, .185, .175, 1); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
-        gl.bindTexture(gl.TEXTURE_2D, pic.t); gl.uniform4f(card.u('flat_'), 0, 0, 0, 0); gl.uniform3f(card.u('at'), q.x, q.y, q.z); gl.uniform2f(card.u('box'), q.w, q.h); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        const { tilt = 0, bend = 0, wide = 1, tall = 1, big = 1, grip = 0 } = q.pose || {}, h = q.h * big;
+        if (q.cord) { gl.uniform4f(card.u('pose'), tilt, 0, 1, 1); gl.uniform1f(card.u('grip'), grip - h * .985); gl.uniform3f(card.u('at'), q.x, q.y - h * .985, q.z); gl.uniform2f(card.u('box'), .0015, s.b * 4); gl.uniform4f(card.u('flat_'), .19, .185, .175, 1); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 34); }
+        gl.bindTexture(gl.TEXTURE_2D, pic.t); gl.uniform4f(card.u('flat_'), 0, 0, 0, 0); gl.uniform4f(card.u('pose'), tilt, bend, wide, tall); gl.uniform1f(card.u('grip'), grip); gl.uniform3f(card.u('at'), q.x, q.y, q.z); gl.uniform2f(card.u('box'), q.w * big, h); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 34);
       }
       gl.depthMask(true);
     }

@@ -277,3 +277,22 @@ body,header,nav{transition:background-color .9s}
 @media (max-width:720px){.tray{bottom:70px;left:14px;right:14px;transform:none;animation:none;gap:0;border-radius:18px}.tray button{padding:8px 7px 6px}.tray .piece canvas{height:30px}.tray .plan canvas{height:38px}.tray i{margin:8px 4px}}
 @media (min-width:721px) and (max-width:1060px){.tray{bottom:84px}}
 @media (prefers-reduced-motion:reduce){.tray{animation:none}.tray canvas{transition:none}}
+
+/* はじめての人の部屋 */
+.intro{position:absolute;top:26px;left:5%;max-width:min(580px,92%);pointer-events:none}
+.intro h1{margin:0 0 6px;font-size:clamp(21px,2.2vw,32px)}
+.intro p{font-size:12px;color:var(--sub)}
+.intro button{pointer-events:auto;min-height:44px;font-size:13px}
+.intro .tabs{display:flex;gap:22px;margin-top:8px}
+.stock button{width:84px;height:84px;padding:8px;cursor:pointer}
+.stock img{width:100%;height:100%;object-fit:contain;transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+.stock button:hover img{transform:translateY(-5px) scale(1.06)}
+.gate{display:grid;grid-template-columns:minmax(360px,34%) 1fr;min-height:calc(100dvh - var(--head))}
+.gate .show{order:1;position:sticky;top:0;height:calc(100dvh - var(--head))}
+.gate .space{height:100%;--foot:0px}
+.gate .page{margin:0;padding:4vh 9% 40px 15%;max-width:none}
+.gate .lead{margin-bottom:22px;color:var(--sub)}
+@media (max-width:900px){.gate{display:block}.gate .show{position:relative;height:46dvh;min-height:300px}.gate .page{padding:14px 6% 40px}.gate .key{bottom:14px}}
+@media (max-width:720px){.intro{top:12px;left:6%}.intro h1{font-size:18px;letter-spacing:.1em}.intro .tabs{padding:0;gap:16px;overflow:visible;font-size:12px}.intro .tabs button{font-size:12px;white-space:nowrap}.stock{bottom:70px}.stock button{width:66px;height:66px}}
+@media (prefers-reduced-motion:reduce){.stock img{transition:none}}
+.toast{background:#fffffff2;border-radius:24px;box-shadow:0 10px 34px #2a28221f;text-shadow:none}

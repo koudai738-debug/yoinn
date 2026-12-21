@@ -131,9 +131,23 @@ function chosenSpace(spaces) { // 「泊まってみたい」がいちばん集�
   return spaces.reduce((best, v, i) => v.voters.length > spaces[best].voters.length ? i : best, 0);
 }
 const look = s => s.draft ? draftSheet(s) : s.sample ? detail(s) : s.only ? openShared(s) : go('suki=' + s.id);
-async function scene(mode, again) {
-  const d = await store.all(), { mine, got, spaces, unmet } = d;
+// はじめての人には、家具の入った見本の部屋を見せる。trial：見ている見本（1から）
+let trial = 0;
+const tryRoom = i => { trial = i + 1; galaxy.show(STARTERS[i]); return scene('home'); };
+async function startRoom(filled) { // filled：見本の家具ごと始めるか、何もない部屋から始めるか
+  const items = STARTERS[trial - 1].items, ids = new Map();
+  if (filled) try {
+    const list = await Promise.all(items.map(async s => stamp(await cut(s), s.type, s.sheet)));
+    items.forEach((s, i) => { const id = 'draft-' + Date.now().toString(36) + i; ids.set(s.id, id); cuts.set(id, cuts.get(keyOf(s))); });
+    drafts.save([...items.map((s, i) => ({ id: ids.get(s.id), photo: list[i], name: s.name })), ...drafts.list()]);
+  } catch { toast(FULL); return; }
+  trial = 0; galaxy.adopt(filled ? ids : null); await scene('home');
+  if (filled) toast('あなたの部屋になりました');
+}
+async function placeSample(n) { try { drafts.add(stamp(await cut(SAMPLES[n]), SAMPLES[n].type, n), SAMPLES[n].name); await scene('home'); } catch { toast(FULL); } }
+function ready() {
   if (!galaxy) galaxy = createGalaxy({
+    try: tryRoom, begin: startRoom, place: placeSample,
     open: look,
     space: v => v.sample ? spaceSheet(v) : go('kukan=' + v.id),
     spaces: spacesSheet, room, lottery,
@@ -142,7 +156,11 @@ async function scene(mode, again) {
     meet: () => toast('まだ出会っていない「好き」です。自分の「好き」を出すと、どれかに出会えます。'),
     already: s => toast(s.got ? `これは、${s.from}から届いた「好き」です。出せるのは、自分で置いた写真です。` : 'これは、もう漂流空間に出ています。')
   });
-  if (!galaxy.box.isConnected) app.replaceChildren(galaxy.box);
+  return galaxy;
+}
+async function scene(mode, again) {
+  const d = await store.all(), { mine, got, spaces, unmet } = d;
+  ready(); if (galaxy.box.parentNode !== app) app.replaceChildren(galaxy.box);
   app.className = '';
   const list = spaces.length ? spaces : mode === 'taizai' ? SAMPLE_ROOMS : SAMPLE_SPACES;
   const have = new Set([...mine, ...got].map(s => s.id)), wild = new Map();
@@ -150,7 +168,9 @@ async function scene(mode, again) {
   for (const v of spaces) for (const s of v.items) if (s.got && !have.has(s.id)) wild.set(s.id, { ...s, only: true });
   kept.start(got); // 届いたものは、自分で加えるまで、漂流空間に浮かんでいる
   for (const s of got) if (!kept.has(s.id)) wild.set(s.id, s);
-  galaxy.go(mode, { home: [...drafts.list(), ...got.filter(s => kept.has(s.id)), ...mine], wild: [...wild.values()], groups: peopleOf(d), spaces: list, unmet, chosen: chosenSpace(list) }, again);
+  const own = [...drafts.list(), ...got.filter(s => kept.has(s.id)), ...mine];
+  if (own.length || mode === 'dasu') trial = 0; else if (!trial && !map.home.started && !map.home.moved) { trial = 1; galaxy.show(STARTERS[0]); }
+  galaxy.go(mode, { intro: trial, home: trial ? STARTERS[trial - 1].items : own, wild: [...wild.values()], groups: peopleOf(d), spaces: list, unmet, chosen: chosenSpace(list) }, again);
 }
 // 銀河空間の集まり。人ごとに、自分に見えている「好き」だけを集める（自分のもの、届いたもの、公開された空間に入っているもの）
 function peopleOf({ mine, got, spaces, people }) {
@@ -616,7 +636,8 @@ function join(key) {
   const again = el('details', {}, el('summary', {}, '前に入ったことがある人'),
     el('p', { className: 'muted' }, '前に入った端末とブラウザで開くと、そのまま続きが出ます。ここでも使うには、前の端末のマイページで「別の端末でも使う」を押し、出てきたリンクをこのブラウザで開いてください。'));
   const send = el('button', { className: 'cta' }, '入る');
-  page('WELCOME', '「好き」を、交換しにいく。', el('form', { className: 'fields door', onsubmit: async e => {
+  const door = el('div', { className: 'page' }), show = (eye, title, ...kids) => door.replaceChildren(el('p', { className: 'eyebrow' }, eye), el('h1', {}, title), ...kids);
+  show('WELCOME', '「好き」を、交換しにいく。', el('p', { className: 'lead' }, '心が動いたものを部屋に置いて、ひとつ出すと、誰かの「好き」がひとつ返ってきます。'), el('form', { className: 'fields door', onsubmit: async e => {
     e.preventDefault(); err.hidden = true; send.disabled = true;
     try { await store.join(name.value.trim(), word.value.trim()); await begin(); go(''); }
     catch (e2) { err.textContent = e2.message; if (e2.message.includes('もう使われて')) { err.textContent += '前に自分で入った名前なら、下の「前に入ったことがある人」を見てください。'; again.open = true; } err.hidden = false; send.disabled = false; if (e2.message.includes('合言葉')) ask.hidden = false; }
@@ -625,6 +646,9 @@ function join(key) {
     ask,
     el('p', { className: 'muted' }, `YOINN は試作中です。呼び名、書いた内容、写真は、ネット上の保存先（Supabase）に保存され、交換した相手と、空間の案を見る人に見えます。住所や連絡先など、知られて困ることは書かないでください。運営の人には、使った日時、出した数、つくった空間、「泊まってみたい」を付けた記録も見えます。保存先の管理者は、書いた内容と写真も見ることができます。ほかの人が嫌な思いをする内容は、運営が消すことがあります。退会すると、すべて消えます。`),
     err, send, again));
+  ready(); app.className = 'gate'; app.replaceChildren(el('div', { className: 'show' }, galaxy.box), door);
+  if (!trial) { trial = 1; galaxy.show(STARTERS[0]); }
+  galaxy.go('home', { intro: trial, gate: true, home: STARTERS[trial - 1].items, wild: [], groups: [], spaces: [], unmet: 0, chosen: 0 });
 }
 async function begin() {
   const d = await store.all();

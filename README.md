@@ -24,7 +24,7 @@
 | 自分の空間の並び（棚、種類の切り替え、ページ） | `web/galaxy.js` の `homeSeats` と `paintShelf` |
 | 見本の写真 | `web/img/`（`p34.webp`〜`p49.webp` は、背景が透明なプロダクトの見本。細部を保つため1点ずつ） |
 | 運営ページ（利用の様子） | `web/app.js` の `office` |
-| 見本の「好き」 | `web/samples.js` |
+| 見本の「好き」と、はじめての人に見せる家具入りの部屋 | `web/samples.js`（部屋は `STARTERS`） |
 | つなぎ先（Supabase） | `web/config.js` |
 | データの決まり、誰に何が見えるか | `supabase/setup.sql` |
 

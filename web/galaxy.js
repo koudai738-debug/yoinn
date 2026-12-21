@@ -92,7 +92,7 @@ try {
   const OLD = { mado: '.16,.7,.15,.3,.45,.6,2.4', engawa: '.2,.1,.5,2.4,2.4,.78', dandan: '.16,.32,.48,.64' }, r = map.home.room;
   if (r.v !== 2) { if (r.blocks.map(q => String(q.h).replace(/^0/, '')).join() === OLD[r.kind]) { map.home.room = { ...roomOf(r.kind), ...(map.home.moved ? Object.fromEntries(['w', 'h', 'win', 'wy', 'ws'].filter(k => Number.isFinite(r[k])).map(k => [k, r[k]])) : {}) }; if (!map.home.moved) map.home.spot = {}; } else r.v = 2; }
 }
-const saveHome = () => keep('yoinn.home.v1', JSON.stringify(map.home));
+const saveHome = () => map.trial || keep('yoinn.home.v1', JSON.stringify(map.home));
 
 // 中心のまわりに、ひまわりの種のように並べる
 const seatOf = (j, turn) => [Math.cos(j * 2.39996 + turn) * .088 * Math.sqrt(j + 2), Math.sin(j * 2.39996 + turn) * .088 * Math.sqrt(j + 2)];
@@ -114,7 +114,8 @@ function createGalaxy(on) {
   const left = el('button', { type: 'button', className: 'chip left', hidden: true }), right = el('button', { type: 'button', className: 'chip right', hidden: true });
   const dock = el('div', { className: 'pathbar' }), tray = el('div', { className: 'tray', hidden: true, role: 'group', 'aria-label': '台と部屋を選ぶ' }), shelf = el('div', { className: 'shelf', hidden: true }); // shelf：自分の空間の見出しと、種類の切り替え
   let tools;
-  const box = el('section', { className: 'space' }, c, shelf, place, left, right, hint, tray, dock,
+  const lead = el('div', { className: 'intro', hidden: true }), stock = el('div', { className: 'tray stock', hidden: true, role: 'group', 'aria-label': '見本のプロダクト' });
+  const box = el('section', { className: 'space' }, c, lead, stock, shelf, place, left, right, hint, tray, dock,
     tools = el('div', { className: 'tools' }, btn('−', () => scale(.56, W / 2, mid(), 0, 0, true), '縮小'), out,
       btn('＋', () => scale(1.8, W / 2, mid(), 0, 0, true), '拡大'), btn('全体', () => overview())));
   const ctx = c.getContext('2d'), cam = map.cam, motion = !matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -123,7 +124,8 @@ function createGalaxy(on) {
   let world = 'home', view = {}, pass = null, grow = 0; // いまいる世界、描くときの視点、通り抜けている途中、窓の開きぐあい
   // 「好き」を出す場面：90度まわって、部屋の断面と漂流空間が左右に並ぶ。swing は回りぐあい
   // 部屋を見る向き。yaw は左右、pitch は見おろす角度。t のつくほうへ、なめらかに動く
-  const deep3 = createRoom3d(), SEE = { yaw: .27, pitch: .15 }, FROM_ABOVE = { yaw: .46, pitch: .36 }, orb = { yaw: motion ? .8 : SEE.yaw, pitch: motion ? .3 : SEE.pitch, ty: SEE.yaw, tp: SEE.pitch, x: 0, y: 0 }, solid3 = () => !!deep3 && deep3.ok;
+  const deep3 = createRoom3d(), SEE = { yaw: 0, pitch: .12 }, FROM_ABOVE = { yaw: 0, pitch: .3 }, orb = { yaw: motion ? .26 : SEE.yaw, pitch: motion ? .22 : SEE.pitch, // プロダクトは写真なので、写真がいちばん正しく見える正面から見る
+     ty: SEE.yaw, tp: SEE.pitch, x: 0, y: 0 }, solid3 = () => !!deep3 && deep3.ok;
   let baking = false;
   let enter = null, swing = 0, pick = null, carry = null, gone = null;
   let W = 0, H = 0, mobile = false, raf = 0, tween = null, velocity = [0, 0], last = 0, clock = 0, timer, visible = [], chrome = '';
@@ -223,7 +225,7 @@ function createGalaxy(on) {
     pages = Math.max(1, sheets.length); if (map.added) { map.page = Math.max(0, sheets.findIndex(p => p.some(s => s.id === map.added))); map.added = null; spots.clear(); } map.page = clamp(map.page, 0, pages - 1);
     const eye = H / 2 - (mobile ? 24 : 8) - H * .165, top = mobile ? 92 : 76, low = H - (mobile ? 84 : 96), here = sheets[map.page] || [];
     geo = { near: b * k / (low - eye), far: 1 / 1.14 };
-    const px = clamp(Math.sqrt(W * (low - top) * .3 / Math.max(here.length, 1)) / 1.6, 40, mobile ? 80 : 112);
+    const px = clamp(Math.sqrt(W * (low - top) * .3 / Math.max(here.length, 1)) / 1.42, 40, mobile ? 92 : 134);
     const key = [W, H, map.tab, map.page, shape.kind].join(); if (key !== spotKey) { spots.clear(); spotKey = key; }
     const own = map.tab === 'all' ? map.home.spot : {}, seats = ROOMS[shape.kind][sizeAt ? 'wide' : 'narrow'], taken = [], at = new Map();
     const o = { x: W / 2 + shape.win * room.a * k, y: eye + spotOf()[1] * k, r: winR() * k };
@@ -324,9 +326,10 @@ function createGalaxy(on) {
       taken.push(best);
       return best;
     };
-    let order = 0;
+    let order = 0, falls = 0;
     const put = (key, n) => { nodes.set(key, { key, tint: TINT[key.charCodeAt(key.length - 1) % 3], vol: VOL[nodes.size % VOL.length], deep: 0, sizeA: .11, sizeB: .105, showA: 1, showB: 0, bx: 0, by: 0, group: -1, ...n }); };
-    for (const { s, x, y, f, size, qD, qy, want, u, t, hide, how, on: on_ } of home) { const p = old.get(s.id); put(s.id, { s, qD, qy, tx: x ?? (p && p.home ? p.tx : 0), ty: y ?? (p && p.home ? p.ty : 0), f: p && p.home && p.on > .02 ? p.f : f, tf: f, u, t, hide, how, on_, home: true, sizeA: size, want, on: p && p.home ? p.on : want }); }
+    for (const { s, x, y, f, size, qD, qy, want, u, t, hide, how, on: on_ } of home) { const p = old.get(s.id); put(s.id, { s, qD, qy, tx: x ?? (p && p.home ? p.tx : 0), ty: y ?? (p && p.home ? p.ty : 0), f: p && p.home && p.on > .02 ? p.f : f, tf: f, u, t, hide, how, on_, home: true, sizeA: size, want, on: p && p.home ? p.on : want });
+      if (!(p && p.home) && want && motion && (data.intro || map.built)) Object.assign(nodes.get(s.id), { on: 0, lift: 1.5, pull: 0, wait: performance.now() + (data.intro ? 260 + falls++ * 110 : 0) }); } // ひとつずつ、上から降りてきて着地する
     for (const s of data.wild) { const [tx, ty] = drift(moodsOf(s)[0], order++); put(s.id, { s, tx, ty, deep: order % 5 * .09 - .18 }); }
     const lights = Math.min(24, data.unmet - data.wild.filter(s => s.only).length);
     for (let i = 0; i < lights; i++) { const g = i * 4 % 9, [tx, ty] = drift(g, 200 + i); put('light' + i, { tx, ty, deep: i % 4 * .1 - .2, sizeA: .07, light: true, bx: Math.cos(i * 2.4) * (1.1 + i * .04) * wide, by: Math.sin(i * 2.4) * (1.1 + i * .04) / wide, showB: .5 }); }
@@ -354,7 +357,7 @@ function createGalaxy(on) {
     for (const n of nodes.values()) {
       const p = old.get(n.key);
       if (p && !p.home === !n.home) { n.ax = p.ax; n.ay = p.ay; }
-      else if (map.built && n.home) { const o = pane(), [ex, ey] = enter || [o.x, o.y], k = unit() * homeZoom(); [n.ax, n.ay] = n.s.got ? [(ex - W / 2) / k / n.f, (ey - mid()) / k / n.f] : [0, 0]; enter = null; } // 届いたものは、窓の向こうからやって来る
+      else if (map.built && n.home && !data.intro) { const o = pane(), [ex, ey] = enter || [o.x, o.y], k = unit() * homeZoom(); [n.ax, n.ay] = n.s.got ? [(ex - W / 2) / k / n.f, (ey - mid()) / k / n.f] : [0, 0]; enter = null; } // 届いたものは、窓の向こうからやって来る
       else { n.ax = n.tx; n.ay = n.ty; }
     }
     map.built = true; map.nodes = [...nodes.values()];
@@ -461,12 +464,12 @@ function createGalaxy(on) {
       cam.x = clamp(cam.x, -x, x); cam.y = clamp(cam.y, -y, y);
     }
     { // 台が動く、のびる、しずんで消える
-      const goal = map.home.room.blocks;
-      for (const q of goal) if (!live.some(v => v.id === q.id)) live.push({ ...q, h: live.length || past.length ? 0 : q.h });
+      const goal = map.home.room.blocks, first = !live.length && !past.length; // 開いたときは、台は最初からある
+      for (const q of goal) if (!live.some(v => v.id === q.id)) live.push({ ...q, h: first ? q.h : 0 });
       for (const v of live) { const q = goal.find(q => q.id === v.id) || { ...v, h: 0 }; v.round = q.round; for (const i of ['u', 't', 'w', 'd', 'h']) { const d = q[i] - v[i]; if (Math.abs(d) > .0006) { v[i] += d * (motion ? 1 - Math.exp(-dt / 220) : 1); request(); } else v[i] = q[i]; } }
       live = live.filter(v => v.h > .002 || goal.some(q => q.id === v.id));
     }
-    for (const n of map.nodes) if (n.home && n.on !== n.want) { // 種類やページを変えたとき、大きくなって現れ、小さくなって消える
+    for (const n of map.nodes) if (n.home && n.wait > now) request(); else if (n.home && n.on !== n.want) { // 種類やページを変えたとき、大きくなって現れ、小さくなって消える
       n.on += (n.want - n.on) * (motion ? 1 - Math.exp(-dt / 160) : 1);
       if (Math.abs(n.want - n.on) < .01) n.on = n.want;
       request();
@@ -475,10 +478,11 @@ function createGalaxy(on) {
     if ((mode === 'home' || mode === 'hyoryu') && motion && !sheet.open && Math.hypot(look.tx - look.x, look.ty - look.y) > .01) request();
     fresh = 0;
     if (solid3()) { // 見る向きと、持ち上げたときの浮きぐあい
-      const f = motion ? 1 - Math.exp(-dt / 300) : 1, still = held || grab || editing || !motion, gx = still ? orb.x : look.x * .045 + Math.sin(clock * 1.3) * .014, gy = still ? orb.y : -look.y * .02;
+      const f = motion ? 1 - Math.exp(-dt / 300) : 1, still = held || grab || editing || !motion, gx = still ? orb.x : look.x * .06 + Math.sin(clock * 1.3) * .012, gy = still ? orb.y : -look.y * .02;
       for (const [i, goal] of [['yaw', orb.ty], ['pitch', orb.tp], ['x', gx], ['y', gy]]) { const d = goal - orb[i]; if (Math.abs(d) > .0004) { orb[i] += d * f; if (world === 'home' && !sheet.open) request(); } }
       { const goal = editing || (held && n_floor(held)) ? 1 : 0; if (Math.abs(goal - lines) > .004) { lines += (goal - lines) * f; request(); } else lines = goal; }
-      for (const n of map.nodes) if (n.home && (n === held || n.lift)) { const goal = n === held ? 1 : 0, h = dt / 1000; n.lift = n.lift || 0; n.pull = (n.pull || 0) + ((goal - n.lift) * 420 - (n.pull || 0) * (goal ? 34 : 22)) * h; n.lift += n.pull * h; if (!goal && Math.abs(n.lift) < .004 && Math.abs(n.pull) < .05) n.lift = n.pull = 0; request(); }
+      for (const n of map.nodes) if (n.home) feel(n, dt / 1000);
+      for (const n of map.nodes) if (n.home && !(n.wait > now) && (n === held || n === hot || n.lift || rides(n))) { const goal = n === held ? 1 : rides(n) || (n === hot && !editing ? .2 : 0), h = dt / 1000; n.lift = n.lift || 0; n.pull = (n.pull || 0) + ((goal - n.lift) * 420 - (n.pull || 0) * (goal ? 34 : 22)) * h; n.lift += n.pull * h; if (!goal && Math.abs(n.lift) < .004 && Math.abs(n.pull) < .05) n.lift = n.pull = 0; request(); }
     }
     aim();
     const u = pass ? clamp((now - pass.time) / WARP) : 0;
@@ -643,7 +647,7 @@ function createGalaxy(on) {
     for (const n of map.nodes) {
       const sway = motion && !n.home ? .022 * (1 - side) : 0;
       if (n.home && solid3() && n.f) { // 立体の部屋では、足もとの場所から決める
-        const size = n.sizeA * (.55 + .45 * n.on), up = (n.lift || 0) * .05, [x, y, k] = put3(view, n.ax, n.ay + n.sizeA / 2 - up, 1 / n.f), foot = put3(view, n.ax, n.ay + n.sizeA / 2, 1 / n.f);
+        const size = n.sizeA * (.55 + .45 * n.on), up = Math.max(0, n.lift || 0) * .055, [x, y, k] = put3(view, n.ax, n.ay + n.sizeA / 2 - up, 1 / n.f), foot = put3(view, n.ax, n.ay + n.sizeA / 2, 1 / n.f);
         n.size = Math.min(size * k, view.go ? 900 : 520); n.sx = x; n.sy = y - n.size / 2; n.fx = foot[0]; n.fy = foot[1]; n.mix = n.text = 1; n.show = (w === 'home' ? n.on : 0) * (1 - side) + n.showB * side; if (view.go) n.show *= clamp((1 / n.f - view.go - .04) / .08); continue;
       }
       const [x, y, k] = screen(n.ax + Math.sin(clock * 3 + n.tx * 9) * sway, n.ay + Math.cos(clock * 2.3 + n.ty * 9) * sway, n.bx, n.by, n.home ? n.f - 1 : n.deep);
@@ -663,9 +667,23 @@ function createGalaxy(on) {
   }
   // ---- 立体の部屋（room3d.js）。丸窓の所は穴があいていて、先に描いた空が見える ----
   const sunOf = () => { const t = clamp(map.home.room.sun ?? .2), q = -1.25 + 2.5 * t, up = .85 + .5 * Math.sin(Math.PI * t), n = Math.hypot(.8, up); return [Math.sin(q) * .8 / n, -up / n, -Math.cos(q) * .8 / n]; };
+  // 触り心地。写真1枚ごとに、かたむき（tilt）としなり（bend）を、ばねで動かす。吊るした照明は振り子のように、植物は風を受けたように
+  let hot = null; // 指やマウスが触れているもの
+  const rides = n => { const d = n.how === 'on' && (held || hot); return d && d.s && d.s.id === n.on_ ? d === held ? 1.12 : editing ? 0 : .22 : 0; }; // 机を持ち上げると、上のものもついてくる
+  const swings = n => n.how === 'hang', bends = n => n.s && typeOf(n.s) === 'plant';
+  function feel(n, h) {
+    if (!h) return; const vx = (n.ax - (n.ox_ ?? n.ax)) / h; n.ox_ = n.ax;
+    if (!motion) return;
+    const push = n === held ? clamp(-vx * (swings(n) ? .5 : .22), -.42, .42) : 0;
+    const spring = (key, goal, k, c) => { const v = n[key] || 0, s = n[key + '_'] || 0; if (!v && !s && !goal) return; const s1 = s + ((goal - v) * k - s * c) * h; n[key + '_'] = s1; n[key] = v + s1 * h; if (!goal && Math.abs(n[key]) < .0006 && Math.abs(s1) < .006) n[key] = n[key + '_'] = 0; request(); };
+    spring('tilt', push, swings(n) ? 46 : 150, swings(n) ? 2.4 : 11); if (bends(n)) spring('bend', push * .8, 70, 4.2);
+  }
+  // 近くを通ると、そよぐ
+  function breeze(x, y, dx) { if (!motion || editing || held) return; for (const n of map.nodes) if (n.home && n.want && (swings(n) || bends(n)) && Math.hypot(n.sx - x, n.sy - y) < n.size * .6) { const p = clamp(dx, -30, 30); if (swings(n)) n.tilt_ = clamp((n.tilt_ || 0) + p * .012, -1.1, 1.1); else n.bend_ = clamp((n.bend_ || 0) + p * .016, -1.3, 1.3); request(); } }
+  const poseOf = (n, h) => { const up = clamp(n.lift || 0), dip = clamp(-(n.lift || 0), 0, .3); return { tilt: n.tilt || 0, bend: n.bend || 0, wide: 1 + dip * .5, tall: 1 - dip * .8, big: 1 + .07 * up, grip: swings(n) ? h + room.b * .9 : h * .85 * up }; }; // 着地すると、少し沈んで戻る
   let fresh = 0; // 切り抜きの用意は重いので、1コマにひとつずつ
   const in3 = n => { if (!n.home || n.on <= .02 || !isCut(n.s)) return false; if (cutReady(n.s)) return true; if (fresh) { request(); return false; } const cut = cutOf(n.s, relay); if (cut) { solidOf(cut); fresh = 1; } return !!cut; };
-  const cards = () => map.nodes.filter(in3).map(n => { const cut = cutOf(n.s), size = n.sizeA * (.55 + .45 * n.on) * (1 + .05 * clamp(n.lift || 0)), [w, h] = cutBox(cut, n.s, size); return { id: n.s.id, canvas: solidOf(cut), x: n.ax, y: n.ay + n.sizeA / 2 - (n.lift || 0) * .05, z: ROOM_L / n.f, w, h, alpha: n.on, cord: n.how === 'hang', stand: n.how === 'floor' }; });
+  const cards = () => map.nodes.filter(in3).map(n => { const cut = cutOf(n.s), size = n.sizeA * (.55 + .45 * n.on), [w, h] = cutBox(cut, n.s, size); return { pose: poseOf(n, h), id: n.s.id, canvas: solidOf(cut), x: n.ax, y: n.ay + n.sizeA / 2 - Math.max(0, n.lift || 0) * .055, z: ROOM_L / n.f, w, h, alpha: n.on, cord: n.how === 'hang', stand: n.how === 'floor' }; });
   function model(v, { at, alpha = 1, ...more } = {}) { // at：部屋の中の位置を [横, 縦, 遠さ] に変える式
     at ||= (x, y, D) => { const [X, Y, Z] = spun(x, y, D, v); return [X - v.x, Y - v.y, Z - (v.go || 0)]; };
     const o = at(0, 0, 0), d = [at(1, 0, 0), at(0, 1, 0), at(0, 0, 1)], m = [0, 1, 2].map(i => [d[0][i] - o[i], d[1][i] - o[i], d[2][i] - o[i], o[i]]);
@@ -827,7 +845,7 @@ function createGalaxy(on) {
     if (grab && grab.type === 'block') sel = q.id; else if (!h || h.type === 'winsize') sel = null;
     if (!grab) { request(); return; }
     hold(grab.type, q, x, y);
-    if (grab.n) held = grab.n;
+    if (grab.n) { held = grab.n; held.ox_ = held.ax; tap_(8); }
     request();
   }
   function hold(type, q, x, y) {
@@ -996,12 +1014,6 @@ function createGalaxy(on) {
       if (n_floor(held)) { ctx.save(); ctx.globalAlpha = 1; ctx.strokeStyle = '#996939'; ctx.lineWidth = 1.3; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.ellipse(held.fx ?? held.sx, held.fy ?? held.sy + held.size / 2, held.size * .46, held.size * (.11 + orb.pitch * .3), 0, 0, 7); ctx.stroke(); ctx.restore(); }
       if (!solid3() || !in3(held)) drawNode(held);
     }
-    // 名前
-    if (own > .02 && !view.small) {
-      const [x, y, k] = screen(0, 0), n = data.home.length;
-      ctx.globalAlpha = own;
-      if (!n && !view.go) { words('あなたの空間', x, y - 4, clamp(k * .035, 11, 20), '#3d443c'); if (k > 260) words('椅子、机、照明、植栽。好きなものを、ここに並べます', x, y + 24, 12, '#6d7168', room.a * 1.9 * k); }
-    }
     ctx.restore();
   }
   function disc(n, x, y, r, star) {
@@ -1075,7 +1087,7 @@ function createGalaxy(on) {
     if (out.textContent !== percent) out.textContent = percent;
     const close = cam.z > wholeSea() * 1.5 && mode !== 'home'; // 近づいたら、案内の言葉は消す
     const still_ = mode === 'home' && Math.abs(cam.z / homeZoom() - 1) < .06; // いつもの大きさのときは、拡大のボタンを出さない
-    const now = [mode, editing, sorting, map.home.kind, back, v?.id, close, data.home.length, data.unmet, mobile, still_, map.tab, map.page, pages, kinds, sel, past.length, map.home.room.blocks.length, map.home.room.kind, map.home.moved].join('|');
+    const now = [mode, editing, sorting, map.home.kind, back, v?.id, close, data.home.length, data.unmet, mobile, still_, data.intro, data.gate, map.trial, map.tab, map.page, pages, kinds, sel, past.length, map.home.room.blocks.length, map.home.room.kind, map.home.moved].join('|');
     if (now === chrome) return;
     chrome = now;
     place.textContent = mode === 'taizai' ? `滞在空間　 /　 ${!v ? '' : v.sample ? '見本' : v.own ? 'あなたの空間' : v.by + 'の空間'}` : '';
@@ -1084,26 +1096,37 @@ function createGalaxy(on) {
     const r = mode === 'ginga' ? ['＋ 空間をつくる', () => on.make()]
         : mode === 'taizai' ? ['選ばれた空間案 ↗', () => v && on.space(v)] : null;
     for (const [b, x] of [[left, l], [right, r]]) { b.hidden = !x; if (x) { b.textContent = x[0]; b.onclick = x[1]; } }
-    dock.hidden = mode === 'hyoryu'; tools.hidden = mode === 'dasu' || still_ || editing;
+    dock.hidden = mode === 'hyoryu' || data.gate; paintWords(); tools.hidden = mode === 'dasu' || still_ || editing;
     dock.classList.toggle('sorting', sorting); tray.hidden = !editing; if (editing) paintTray();
     const way = (kind, name) => { const b = btn(name, () => lay(kind)); b.setAttribute('aria-pressed', String(map.home.kind === kind)); return b; };
-    dock.replaceChildren(...(editing ? [...(block() ? [btn('台を消す', removeBlock)] : []), ...(solid3() ? [sunBar()] : []), Object.assign(btn(mobile ? '戻す' : 'ひとつ戻す', undo, 'ひとつ戻す'), { disabled: !past.length }), Object.assign(btn('できた', () => edit(false)), { className: 'main end' })]
+    dock.replaceChildren(...(data.intro && mode === 'home' ? [Object.assign(btn('この部屋から始める', () => on.begin(true)), { className: 'main' }), btn('何もない部屋から', () => on.begin(false))] : editing ? [...(block() ? [btn('台を消す', removeBlock)] : []), ...(solid3() ? [sunBar()] : []), Object.assign(btn(mobile ? '戻す' : 'ひとつ戻す', undo, 'ひとつ戻す'), { disabled: !past.length }), Object.assign(btn('できた', () => edit(false)), { className: 'main end' })]
       : sorting ? [way('fav', 'お気に入り順'), way('type', '種類ごと'), way('from', '自分のと、集めたもの'), way('time', '新しい順'), btn('散らしなおす', () => { map.home.seed = (map.home.seed || 0) + 1; lay(map.home.kind); }), btn('できた', () => { sorting = false; request(); })]
       : mode === 'home' || mode === 'dasu' ? [...(mode === 'home' ? [Object.assign(btn('「好き」を出す', () => on.goto('dasu')), { className: 'main' })] : []), btn(mobile ? '＋ 置く' : '＋ プロダクトを置く', () => on.put(), 'プロダクトを置く'), ...(mode === 'home' && data.home.length > 1 ? [btn('並べ方', () => { sorting = true; request(); })] : []), ...(mode === 'home' ? [btn('模様替え', () => edit(true), '模様替え'), ...(past.length ? [btn('戻す', undo, '動かす前に戻す')] : [])] : [])]
         : mode === 'hyoryu' ? []
           : mode === 'ginga' ? [btn('空間案を見る', () => on.spaces())]
             : [btn('客室を見る', openStay), btn('宿泊抽選　→', () => on.lottery())]));
     const guests = data.unmet < ENOUGH ? '（いまは見本も浮かんでいます）' : '';
-    hint.textContent = close || sorting || (editing && mobile) ? '' : mode === 'hyoryu' ? (mobile ? '触れると、つながります。もう一度でひらきます' : '触れると、近い「好き」がつながっていきます' + guests) : mode === 'ginga' ? (mobile ? '' : '持ち主ごとに集まった、ひとつの銀河です' + guests)
-      : mode === 'home' && !editing && !map.home.moved && data.home.length ? solid3() ? '家具はつかんで動かす　／　背景は動かすと回る' : '家具も丸窓も、つかんで動かせます' : mobile && !editing ? '' : editing ? block() ? '丸い印で、高さと広さを変えます' : '下の台を、部屋へ引き出してみてください' : mode === 'home' && map.home.kind === 'fav' && data.home.length > 1 ? '手前にあるものほど、お気に入り' : '';
+    hint.textContent = data.intro && mode === 'home' ? data.gate || !mobile ? '家具は、つかんで動かせます' : '' : mode === 'home' && !data.home.length && !editing ? '' : close || sorting || (editing && mobile) ? '' : mode === 'hyoryu' ? (mobile ? '触れると、つながります。もう一度でひらきます' : '触れると、近い「好き」がつながっていきます' + guests) : mode === 'ginga' ? (mobile ? '' : '持ち主ごとに集まった、ひとつの銀河です' + guests)
+      : mode === 'home' && !editing && !map.home.moved && data.home.length ? solid3() ? '家具は、つかんで動かせます' : '家具も丸窓も、つかんで動かせます' : mobile && !editing ? '' : editing ? block() ? '丸い印で、高さと広さを変えます' : '下の台を、部屋へ引き出してみてください' : mode === 'home' && map.home.kind === 'fav' && data.home.length > 1 ? '手前にあるものほど、お気に入り' : '';
   }
 
+  // はじめての人への言葉と、部屋の見本の切り替え。何もない部屋では、ひとつ目を置くための見本をならべる
+  function paintWords() {
+    const first = mode === 'home' && data.intro, bare = mode === 'home' && !data.home.length && !editing;
+    lead.hidden = data.gate || !(first || bare); stock.hidden = !bare;
+    if (first) lead.replaceChildren(el('h1', {}, '好きなものを、置いていく部屋。'), el('p', {}, '家具は、あとで好きなものに替えられます。'),
+      el('div', { className: 'tabs', role: 'group', 'aria-label': '部屋の見本' }, ...STARTERS.map((r, i) => { const b = btn(r.name, () => on.try(i)); b.setAttribute('aria-pressed', String(data.intro === i + 1)); return b; })));
+    else if (bare) {
+      lead.replaceChildren(el('h1', {}, '最初のひとつを、置いてみる。'), el('p', {}, '見本を押すか、自分の写真を置いてください。'), btn('家具の入った部屋を見る　→', () => on.try(0)));
+      if (!stock.childElementCount) stock.append(...[34, 37, 40, 43, 47, 35, 39, 41].map(n => { const b = el('button', { type: 'button', 'aria-label': `見本「${SAMPLES[n].name}」を置く`, onclick: () => on.place(n) }, cutImage(SAMPLES[n])); return b; }));
+    }
+  }
   // 太陽の向き。左右に動かすと、部屋じゅうの影が回る
   function sunBar() { const input = el('input', { type: 'range', min: 0, max: 100, value: Math.round((map.home.room.sun ?? .2) * 100), 'aria-label': '光の向き', oninput: () => { map.home.room.sun = input.value / 100; request(); }, onchange: saveHome }); return el('label', { className: 'sun' }, '光', input); }
 
   // 自分の空間の見出し。種類を選ぶと、その種類だけが集まって大きくなる
   function paintShelf() {
-    shelf.hidden = mode !== 'home' || !data.home.length || editing;
+    shelf.hidden = mode !== 'home' || !data.home.length || editing || !!data.intro;
     if (shelf.hidden) return;
     const tab = ([key, name, n]) => { const b = btn('', () => turn(key, 0)); b.append(name, el('small', {}, String(n))); b.setAttribute('aria-pressed', String(map.tab === key)); return b; };
     const flip = (d, sign, name) => Object.assign(btn(sign, () => turn(map.tab, map.page + d), name), { disabled: map.page + d < 0 || map.page + d >= pages });
@@ -1119,6 +1142,7 @@ function createGalaxy(on) {
     fly((l + r) / 2, (t + b) / 2 + 26 / z / unit(), z, time);
   }
   function visit(n) {
+    if (n.home && data.intro) { n.lift = n.lift || .01; n.pull = 9; tap_(8); request(); return; } // 見本の部屋では、押すとはねる
     if (n.light) { on.meet(); return; }
     map.seen.add(n.key); on.open(n.s);
   }
@@ -1165,9 +1189,11 @@ function createGalaxy(on) {
   const targetAt = (x, y) => targets.find(t => Math.abs(x - t.x) < t.w / 2 + 4 && Math.abs(y - t.y) < t.w / 2 + 4);
   const pos = e => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height]; };
   const center = () => { const [a, b = a] = drag.values(); return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.hypot(a[0] - b[0], a[1] - b[1]) || 1]; };
-  let wheelEnd = 0, pinch = false, moved = false, origin = [0, 0], dragTime = 0;
+  let lastX = 0, lastId = 0, wheelEnd = 0, pinch = false, moved = false, origin = [0, 0], dragTime = 0;
+  const tap_ = ms => { try { if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(ms); } catch { /* 震えない端末 */ } };
   function drop() {
     if (!grab) return;
+    if (grab.n && grab.kept) tap_(14);
     if (grab.n && grab.kept && map.tab === 'all') {
       map.home.moved = true;
       for (const n of map.nodes) if (n.home && n.want && !map.home.spot[n.s.id] && spots.has(n.s.id)) map.home.spot[n.s.id] = spots.get(n.s.id); // いま見えている並びを、そのまま覚えておく
@@ -1196,13 +1222,14 @@ function createGalaxy(on) {
     const p = pos(e);
     if (pass) return;
     look.tx = e.pointerType === 'mouse' ? p[0] / W * 2 - 1 : 0; look.ty = e.pointerType === 'mouse' ? p[1] / H * 2 - 1 : 0;
+    if (mode === 'home' && solid3()) { breeze(p[0], p[1], p[0] - (e.pointerId === lastId ? lastX : p[0])); lastX = p[0]; lastId = e.pointerId; if (e.pointerType === 'mouse' && !drag.size) { const n = hit(...p), was = hot; hot = n && n.home ? n : null; if (hot !== was) request(); } }
     if (!drag.has(e.pointerId)) { c.style.cursor = mode === 'home' && handles().some(h => Math.hypot(h.x - p[0], h.y - p[1]) < 20) ? 'nwse-resize' : onPane(...p) || (mode === 'taizai' ? targetAt(...p) : hit(...p)) ? 'pointer' : 'grab'; if (mode === 'hyoryu' && e.pointerType === 'mouse') reach(onPane(...p) ? null : hit(...p)); return; }
     if (!moved && Math.hypot(p[0] - origin[0], p[1] - origin[1]) < 5) return;
     dragTime = performance.now(); moved = true; c.style.cursor = 'grabbing';
     if (mode === 'dasu') { if (pick && pick.s.draft) { carry = { id: pick.s.id, x: p[0], y: p[1], pull: carry ? carry.pull : 0 }; request(); } return; }
     if (maybe && drag.size === 1 && !grab) grabAt(...maybe); // 家具も丸窓も、押したまま動かせば、ついてくる
     if (grab) { grabMove(...p); return; }
-    if (mode === 'home' && solid3() && drag.size === 1 && !pinch) { const a = drag.get(e.pointerId); drag.set(e.pointerId, p); velocity = [0, 0]; orb.ty = clamp(orb.ty - (p[0] - a[0]) / Math.max(W, 700) * 1.5, mobile ? -.4 : -.62, mobile ? .4 : .62); orb.tp = clamp(orb.tp + (p[1] - a[1]) / 700 * 1.1, .02, .62); request(); return; } // 何もない所を動かすと、部屋が回る
+    if (mode === 'home' && solid3() && drag.size === 1 && !pinch) { const a = drag.get(e.pointerId); drag.set(e.pointerId, p); velocity = [0, 0]; orb.ty = clamp(orb.ty - (p[0] - a[0]) / Math.max(W, 700) * .7, -.24, .24); orb.tp = clamp(orb.tp + (p[1] - a[1]) / 700 * .6, .03, .28); request(); return; } // 何もない所を動かすと、のぞきこめる。離すと、正面へ戻る
     if (editing || tween) return;
     const a = center(); drag.set(e.pointerId, p);
     const b = center();
@@ -1219,6 +1246,8 @@ function createGalaxy(on) {
       if (!n.s.draft) on.already(n.s); else if (!moved) release(n); else if (carry && carry.x > W / 2) { carry.hold = true; on.release(n.s); }
       return;
     }
+    if (mode === 'home' && solid3() && !editing && !drag.size) { orb.ty = SEE.yaw; orb.tp = SEE.pitch; }
+    if (e.pointerType !== 'mouse') hot = null;
     const took = !!grab || pinch; drop(); maybe = null; if (!drag.size && pinch) { pinch = false; map.home.moved = true; clearWall(); saveHome(); }
     if (took) velocity = [0, 0];
     if (performance.now() - dragTime > 100) velocity = [0, 0];
@@ -1236,7 +1265,7 @@ function createGalaxy(on) {
     }
     if (n) visit(n);
   };
-  c.addEventListener('pointerleave', () => reach(null));
+  c.addEventListener('pointerleave', () => { reach(null); if (hot) { hot = null; request(); } });
   c.addEventListener('wheel', e => { e.preventDefault(); const at = pos(e); if (mode === 'home' && !pass && !tween && grow > .9 && onPane(...at)) { growWindow(Math.exp(-e.deltaY * .0015)); clearTimeout(wheelEnd); wheelEnd = setTimeout(() => { map.home.moved = true; clearWall(); saveHome(); request(); }, 300); return; } if (!pass && !editing && mode !== 'dasu' && (!tween || tween.to.turn === map.turn)) scale(Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .002)), ...pos(e)); }, { passive: false });
   c.onkeydown = e => {
     const k = e.key, far = n => Math.hypot(n.sx - W / 2, n.sy - mid());
@@ -1274,11 +1303,23 @@ function createGalaxy(on) {
     box, request, edit,
     launch(s) { gone = { s, x: carry ? carry.x : W * .7, y: carry ? carry.y : mid(), time: performance.now() + 450 }; carry = null; request(); },
     nextOf, rectOf, paneRect, rank,
+    // 見本の部屋を、部屋ごと見せる。始めるまでは、どこにも保存しない
+    show(r) { map.trial ||= { room: map.home.room, spot: map.home.spot, how: map.home.how }; Object.assign(map.home, { room: { ...roomOf(r.room), sun: r.sun }, spot: Object.fromEntries(Object.entries(r.spot || {}).map(([n, [u, t, up]]) => ['mihon-' + n, { u, t, up }])), how: {}, order: r.items.map(s => s.id), kind: 'fav', moved: false }); map.tab = 'all'; map.page = 0; spots.clear(); past = []; map.nodes = map.nodes.filter(n => !n.home); chrome = ''; },
+    // 見本の部屋を、自分の部屋にする。ids：見本の番号から、置いたものの番号へ
+    adopt(ids) {
+      const h = map.home, to = id => ids.get(id) || id;
+      if (ids) { for (const n of map.nodes) if (n.home && n.want && spots.has(n.s.id)) h.spot[n.s.id] ||= spots.get(n.s.id);
+        h.spot = Object.fromEntries(Object.entries(h.spot).map(([id, p]) => [to(id), p.on ? { ...p, on: to(p.on) } : p])); h.order = (h.order || []).map(to);
+        for (const n of map.nodes) if (n.home && ids.has(n.key)) n.key = to(n.key); }
+      else Object.assign(h, { room: roomOf(), spot: {}, how: {}, order: [] });
+      map.trial = null; h.started = true; spots.clear(); chrome = ''; saveHome();
+    },
     howOf, put(id, how) { map.home.how[id] = how; delete map.home.spot[id]; spots.clear(); saveHome(); settle(); }, // 吊るす、掛ける、置く
     from(x, y) { const b = box.getBoundingClientRect(); enter = [x - b.left, y - b.top]; }, // 次に加わる「好き」が、現れる場所
     focus(x, y) { const b = box.getBoundingClientRect(); c.style.transformOrigin = `${x - b.left}px ${y - b.top}px`; }, // 近づいていく先
     // ページを移る。同じページで中身だけ変わったときは、見ている場所を動かさない。
     go(to, d, again) {
+      if (map.trial && !d.intro) { Object.assign(map.home, map.trial); map.trial = null; spots.clear(); }
       const from = mode, size = room.b, was = W ? main() : null;
       mode = to; data = d;
       if (to !== 'home') editing = sorting = false;
