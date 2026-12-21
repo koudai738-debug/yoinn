@@ -46,6 +46,28 @@ function cutOf(s, done) {
   cuts.set(key, out);
   return out;
 }
+// 輪郭の中が透けない絵。灰色の空の上や、ほかの物の手前に置いても、向こうが見えない
+function solidOf(cut) {
+  if (cut.solid) return cut.solid;
+  const { w, h } = cut, N = w * h, c = el('canvas', { width: w, height: h }), g = c.getContext('2d', { willReadFrequently: true });
+  g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(cut.c, 0, 0);
+  const d = g.getImageData(0, 0, w, h), p = d.data, ink = new Float32Array(N), kind = new Uint8Array(N), queue = new Int32Array(N); // kind：1 は背景、2 は中身
+  for (let i = 0; i < N; i++) ink[i] = 1 - Math.min(p[i * 4], p[i * 4 + 1], p[i * 4 + 2]) / 255;
+  const spread = (seeds, into, ok) => { let a = 0, b = 0; for (const i of seeds) if (!kind[i] && ok(i)) { kind[i] = into; queue[b++] = i; } while (a < b) { const i = queue[a++], x = i % w; for (const j of [x ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) if (j >= 0 && j < N && !kind[j] && ok(j)) { kind[j] = into; queue[b++] = j; } } return b; };
+  const rim = []; for (let x = 0; x < w; x++) rim.push(x, N - 1 - x); for (let y = 0; y < h; y++) rim.push(y * w, y * w + w - 1);
+  spread(rim, 1, i => ink[i] < .05);
+  for (let i = 0; i < N; i++) if (!kind[i] && ink[i] < .03) { const n = spread([i], 1, j => ink[j] < .03); if (n < N * .0012) for (let q = 0; q < n; q++) kind[queue[q]] = 2; } // 椅子の脚のあいだは抜く。小さなつやは残す
+  for (let i = 0; i < N; i++) if (!kind[i]) { const n = spread([i], 2, () => true); if (n < N * .002) for (let q = 0; q < n; q++) kind[queue[q]] = 1; } // 離れた小さな点は、写真のにごり
+  for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
+    if (kind[i] === 1) { p[i * 4 + 3] = 0; continue; }
+    let edge = false, most = ink[i];
+    for (let Y = Math.max(0, y - 2); Y <= Math.min(h - 1, y + 2); Y++) for (let X = Math.max(0, x - 2); X <= Math.min(w - 1, x + 2); X++) { const j = Y * w + X; if (kind[j] === 1) edge = true; else if (ink[j] > most) most = ink[j]; }
+    if (!edge) continue;
+    const a = Math.max(.02, Math.min(1, ink[i] / most * 1.04)); for (let j = 0; j < 3; j++) p[i * 4 + j] = Math.max(0, (p[i * 4 + j] - 255 * (1 - a)) / a); p[i * 4 + 3] = a * 255; // ふちに白が残らないように
+  }
+  g.putImageData(d, 0, 0);
+  return cut.solid = c;
+}
 // size の枠の中に、足もとをそろえて描く。細長いものも丸いものも、同じくらいの大きさに見えるようにする
 function cutBox(cut, s, size) {
   const k = Math.min(size * .76 / Math.sqrt(cut.w * cut.h), size / Math.max(cut.w, cut.h)) * (typeOf(s) === 'goods' ? .86 : 1);
@@ -55,11 +77,11 @@ function drawCut(ctx, s, x, y, size, done) {
   const cut = cutOf(s, done);
   if (!cut) return;
   const [w, h] = cutBox(cut, s, size);
-  ctx.drawImage(cut.c, x - w / 2, y + size / 2 - h, w, h);
+  ctx.drawImage(solidOf(cut), x - w / 2, y + size / 2 - h, w, h);
 }
 // 画面に置く <img>
 function cutImage(s) {
-  const img = el('img', { alt: '' }), show = () => { const cut = cutOf(s, show); if (cut) img.src = cut.url ||= cut.c.toDataURL('image/webp', .92); };
+  const img = el('img', { alt: '' }), show = () => { const cut = cutOf(s, show); if (cut) img.src = cut.url ||= solidOf(cut).toDataURL('image/webp', .92); };
   show();
   return img;
 }

@@ -242,8 +242,14 @@ a.toast[href]{text-decoration:underline;text-underline-offset:5px}
 }
 /* 漂流空間と銀河空間：明るいもやの中 */
 body,header,nav{transition:background-color .9s}
-.haze,.haze header{background:#e9edee}
-@media (max-width:720px){.haze nav{background:#f3f5f5f5;border-color:#dde2e3}}
+.haze,.haze header{background:#d4d4d4}
+.haze .key,.haze dialog,.haze .toast{--sub:#4b4e49;--line:#0000001f;--warm:#76552f}
+.haze .key{text-shadow:0 0 6px #e4e4e4,0 0 3px #e4e4e4}
+.haze dialog .atlas{background:none}
+/* 漂流空間のプロダクトは、白い円でくり抜いて見せる */
+:is(.haze .preview,.haze>.ghost) .pic{border-radius:50%;background:#fff}
+:is(.haze .preview,.haze>.ghost) .pic.cut img{inset:15%;width:70%;height:70%}
+@media (max-width:720px){.haze nav{background:#e4e4e4f5;border-color:#c9c9c9}.haze nav a{color:#545751}.haze nav [aria-current]{color:#171817}}
 @media (prefers-reduced-motion:reduce){body,header,nav,.space canvas,.space>*,#app.page{transition:none}}
 
 /* 部屋をつくる */
@@ -251,3 +257,23 @@ body,header,nav{transition:background-color .9s}
 .pathbar .main.end{margin-left:0}
 @media (max-width:519px){.pathbar button{padding:8px 13px}}
 @media (min-width:721px) and (max-width:1060px){[data-mode=home] .key{bottom:80px}}
+.sun{display:flex;align-items:center;gap:10px;padding:0 18px;border-left:1px solid var(--line);font-size:13px}
+.sun input[type=range]{width:110px}
+@media (max-width:519px){.sun{padding:0 10px;font-size:12px}.sun input[type=range]{width:64px}}
+/* 模様替えの道具 */
+.tray{position:absolute;bottom:88px;left:50%;transform:translateX(-50%);display:flex;align-items:stretch;gap:4px;max-width:calc(100% - 28px);padding:8px;border-radius:20px;background:#fffffff0;box-shadow:0 14px 40px #2a28221f;overflow-x:auto;scrollbar-width:none;animation:tray .5s cubic-bezier(.2,.8,.2,1)}
+.tray[hidden]{display:none}
+.tray button{flex:none;display:grid;justify-items:center;gap:4px;padding:8px 10px 6px;border:0;border-radius:14px;background:none;font-size:11px;color:var(--sub);white-space:nowrap;touch-action:pan-x}
+.tray canvas{height:40px;width:auto;transition:transform .3s cubic-bezier(.2,.8,.2,1);pointer-events:none}
+.tray .plan canvas{height:46px}
+.tray button{align-content:end}
+.tray .piece{cursor:grab}
+.tray button:hover{background:#f3f3f0}
+.tray button:hover canvas{transform:translateY(-4px)}
+.tray button:disabled{opacity:.35}
+.tray [aria-pressed=true]{background:#ecece8;color:#232522}
+.tray i{flex:none;width:1px;margin:8px 6px;background:var(--line)}
+@keyframes tray{from{opacity:0;transform:translate(-50%,24px)}}
+@media (max-width:720px){.tray{bottom:70px;left:14px;right:14px;transform:none;animation:none;gap:0;border-radius:18px}.tray button{padding:8px 7px 6px}.tray .piece canvas{height:30px}.tray .plan canvas{height:38px}.tray i{margin:8px 4px}}
+@media (min-width:721px) and (max-width:1060px){.tray{bottom:84px}}
+@media (prefers-reduced-motion:reduce){.tray{animation:none}.tray canvas{transition:none}}

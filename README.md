@@ -10,7 +10,15 @@
 | 言葉、質問、画面の流れ | `web/app.js` |
 | 色、文字、大きさ、並び | `web/style.css` |
 | ひとつづきの世界（HOME・漂流空間・銀河空間の置き場所と動き） | `web/galaxy.js` |
-| あなたの空間の部屋と台（はじめの形、置き方、つくる画面） | `web/galaxy.js` の `roomOf`、`homeSeats`、`drawBlocks`、`grabMove` |
+| あなたの空間の部屋（用意した3つの部屋、台の形、似合う置き場所） | `web/galaxy.js` の `ROOMS`。置き方は `homeSeats`、照明を吊るすかどうかは `howOf` |
+| あなたの空間の立体（光、影、丸窓の厚み） | `web/room3d.js`。WebGL2 を使う。使えない端末では `web/galaxy.js` の `drawRoom` が平らに描く |
+| 部屋を見る角度 | `web/galaxy.js` の `SEE`（ふだん）と `FROM_ABOVE`（模様替え中） |
+| 模様替えの道具（台の種類、部屋の模型、光の向き） | `web/galaxy.js` の `PIECES`、`paintTray`、`sunBar`。目もりにそろう動きは `snap` |
+| 漂流空間の空（明るい灰色と、渦を巻く白い粒） | `web/galaxy.js` の `airAt`（形）、`AIR`（色）、`makeSky` |
+| プロダクトをくり抜く白い円 | `web/galaxy.js` の `disc` |
+| 触れるとひらく白い粒の軌道 | `web/galaxy.js` の `RINGS`（数と大きさ）、`connect`（並べ方）、`drawBond` |
+| 漂流空間での円の大小 | `web/galaxy.js` の `VOL` |
+| 家具と丸窓をつかんで動かす、窓の大きさを変える | `web/galaxy.js` の `grabAt`、`grabMove`、`growWindow` |
 | 銀河空間の集まり（だれの何を出すか） | `web/app.js` の `peopleOf`、並べ方は `web/galaxy.js` の `arrange` |
 | プロダクトの種類、白抜き（背景を消すしくみ） | `web/cutout.js` |
 | 自分の空間の並び（棚、種類の切り替え、ページ） | `web/galaxy.js` の `homeSeats` と `paintShelf` |
