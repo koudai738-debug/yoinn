@@ -124,7 +124,7 @@ function createGalaxy(on) {
   let world = 'home', view = {}, pass = null, grow = 0; // いまいる世界、描くときの視点、通り抜けている途中、窓の開きぐあい
   // 「好き」を出す場面：90度まわって、部屋の断面と漂流空間が左右に並ぶ。swing は回りぐあい
   // 部屋を見る向き。yaw は左右、pitch は見おろす角度。t のつくほうへ、なめらかに動く
-  const deep3 = createRoom3d(), SEE = { yaw: 0, pitch: .12 }, FROM_ABOVE = { yaw: 0, pitch: .3 }, orb = { yaw: motion ? .26 : SEE.yaw, pitch: motion ? .22 : SEE.pitch, // プロダクトは写真なので、写真がいちばん正しく見える正面から見る
+  const deep3 = createRoom3d(), SEE = { yaw: 0, pitch: .27 }, FROM_ABOVE = { yaw: 0, pitch: .38 }, orb = { vx: 0, vy: 0, yaw: motion ? .5 : SEE.yaw, pitch: motion ? .52 : SEE.pitch, // プロダクトは写真なので、写真がいちばん正しく見える正面から見る
      ty: SEE.yaw, tp: SEE.pitch, x: 0, y: 0 }, solid3 = () => !!deep3 && deep3.ok;
   let baking = false;
   let enter = null, swing = 0, pick = null, carry = null, gone = null;
@@ -145,12 +145,15 @@ function createGalaxy(on) {
     return [view.cx + (ax * cos + bx * sin - view.x) * k, view.cy + (ay * (1 - side) + by * side - view.y) * k, k];
   }
   // 部屋の中の点を、見る向きのぶんだけ、部屋のまん中を軸に回す。un は、その逆
+  // LENS は遠近の強さ（0 で遠近なし、1 で部屋のすぐ前から見た強さ）。遠くから望遠で撮ったように弱くして、写真のプロダクトとそろえる
+  const LENS = .28, nearOf = (Z, go = 0) => 1 - (solid3() ? LENS : 1) * (1 - Z) - go, EYE = () => solid3() ? 1 - 1 / LENS : 0; // EYE は、目の場所
+  const spinTo = (yaw, pitch) => { const far = mobile ? .5 : .72; orb.ty = clamp(yaw, -far, far); orb.tp = clamp(pitch, .04, .56); }, turned = () => solid3() && !editing && (Math.abs(orb.ty - SEE.yaw) > .07 || Math.abs(orb.tp - SEE.pitch) > .07), front_ = () => { orb.ty = SEE.yaw; orb.tp = SEE.pitch; request(); };
   const PD = .72, turned_ = v => { const k = solid3() ? 1 - (v.flat || 0) : 0; return [(orb.yaw + orb.x) * k + map.turn * .7 * !!k, (orb.pitch + orb.y) * k]; };
   function spun(x, y, D, v = view) { const [q, p] = turned_(v), c = Math.cos(q), s = Math.sin(q), C = Math.cos(p), S = Math.sin(p), py = room.b * .5, Y = y - py, Z = ROOM_L * (D - PD), X = x * c + Z * s, z = Z * c - x * s; return [X, Y * C - z * S + py, PD + (Y * S + z * C) / ROOM_L]; }
   function unspun(x, y, D, v = view) { const [q, p] = turned_(v), c = Math.cos(q), s = Math.sin(q), C = Math.cos(p), S = Math.sin(p), py = room.b * .5, Y = y - py, Z = ROOM_L * (D - PD), z = Z * C - Y * S; return [x * c - z * s, Y * C + Z * S + py, PD + (x * s + z * c) / ROOM_L]; }
-  function put3(v, x, y, D) { const [X, Y, Z] = spun(x, y, D, v), near = Z - (v.go || 0); if (near < .04) return [-9999, -9999, 0]; const k = v.k / near; return [v.cx + (X - v.x) * k, v.cy + (Y - v.y) * k, k]; }
+  function put3(v, x, y, D) { const [X, Y, Z] = spun(x, y, D, v), near = nearOf(Z, v.go); if (near < .04) return [-9999, -9999, 0]; const k = v.k / near; return [v.cx + (X - v.x) * k, v.cy + (Y - v.y) * k, k]; }
   // 画面の点から部屋の中へのびる線。axis（0 左右、1 上下、2 奥行き）が value になる所を返す
-  function ray(px, py, axis, value, v = main()) { const x = (px - v.cx) / v.k, y = (py - v.cy) / v.k, a = unspun(v.x, v.y, 0, v), b = unspun(v.x + x, v.y + y, 1, v), t = (value - a[axis]) / (b[axis] - a[axis] || 1e-6); return t > 0 ? a.map((q, i) => q + (b[i] - q) * t) : null; }
+  function ray(px, py, axis, value, v = main()) { const x = (px - v.cx) / v.k, y = (py - v.cy) / v.k, a = unspun(v.x, v.y, EYE(), v), b = unspun(v.x + x, v.y + y, 1, v), t = (value - a[axis]) / (b[axis] - a[axis] || 1e-6); return t > 0 ? a.map((q, i) => q + (b[i] - q) * t) : null; }
   function fly(x, y, z, time = 900, turn = mode === 'ginga' ? 1 : 0) {
     velocity = [0, 0];
     tween = { from: { ...cam, turn: map.turn }, to: { x, y, z: clamp(z, .12, 12), turn }, time: performance.now(), duration: motion ? time : 1 };
@@ -158,11 +161,12 @@ function createGalaxy(on) {
   }
   // 奥の壁が、画面の高さの半分あまりに見える大きさ
   const homeZoom = () => .56 * vh() / (2 * room.b * unit());
-  const stand = (time, on_ = editing) => solid3() && on_ ? fly(0, room.b * .2, homeZoom() * (mobile ? .92 : .85), time) : fly(0, 0, homeZoom(), time); // 模様替えのときは少し下がって、道具箱のぶんを空ける
+  const stand = (time, on_ = editing) => solid3() && on_ ? fly(0, room.b * (mobile ? .3 : .5), homeZoom() * (mobile ? .88 : .8), time) : fly(0, 0, homeZoom(), time); // 模様替えのときは少し下がって、道具箱のぶんを空ける
   // 自分の空間では、マウスの向きと時間で、少しだけ視点が動く（奥行きがわかるように）
   // つかんでいる間は、部屋が動かないように視点を止める
   const gaze = i => held || grab ? calm_[i] : calm_[i] = world === 'drift' && mode === 'hyoryu' && motion ? (1 - side) * (i ? look.y * .05 : look.x * .08) : world === 'home' && !editing && motion && !solid3() ? (1 - side) * room.b * (i ? look.y * .1 + Math.cos(clock * .9) * .02 : look.x * .16 + Math.sin(clock * 1.1) * .05) : 0;
-  const main = () => ({ x: cam.x + gaze(0), y: cam.y + gaze(1), k: unit() * cam.z, cx: W / 2, cy: mid() });
+  const back_off = () => world === 'home' && solid3() && !editing ? 1 - (mobile ? .24 : .16) * Math.min(1, Math.hypot(orb.yaw / (mobile ? .5 : .72), Math.max(0, orb.pitch - SEE.pitch) / .3)) : 1; // 回したぶんだけ、少し引いて全体を見せる
+  const main = () => ({ x: cam.x + gaze(0) + (world === 'home' && solid3() ? ROOM_L * (.46 - PD) * Math.sin(orb.yaw) : 0), y: cam.y + gaze(1), k: unit() * cam.z * back_off(), cx: W / 2, cy: mid() });
   const edge = i => i ? 1.04 / wide : 1.04 * wide; // 漂流空間の広がり
   const wholeSea = () => Math.min(vw() / (edge(0) + .12), (vh() - (mobile ? 90 : 20)) / (edge(1) + .06)) / 2 / unit(); // 漂流空間の全体が見える拡大率
   // 窓：もう一方の世界の全体が、小さく見えている
@@ -199,8 +203,8 @@ function createGalaxy(on) {
   let geo = { near: .44, far: .87 }, spots = new Map(), spotKey = ''; // spots：ばらばらに決めた場所。自分で動かしたものは map.home.spot
   let live = [], sel = null, grab = null, past = []; // live：動いている途中の台 / sel：選んだ台 / grab：つかんでいるもの / past：ひとつ戻すための控え
   const depth = t => geo.near + (geo.far - geo.near) * t, back_ = D => (D - geo.near) / (geo.far - geo.near);
-  const wideOf = q => q.round ? q.w * Math.max(1, .55 / room.a) : q.w; // 細い画面の部屋でも、円い台は円いまま
-  const heightAt = (u, t) => map.home.room.blocks.reduce((h, q) => (q.round ? Math.hypot((u - q.u) / wideOf(q), (t - q.t) / q.d) <= 1 : Math.abs(u - q.u) <= q.w && Math.abs(t - q.t) <= q.d) ? Math.max(h, q.h) : h, 0);
+  const roundR = q => q.w * Math.max(room.a, .55), wideOf = q => q.round ? roundR(q) / room.a : q.w, deepOf = q => q.round && solid3() ? roundR(q) / (geo.far - geo.near) / ROOM_L : q.d; // 円い台は、部屋の形が変わっても真円
+  const heightAt = (u, t) => map.home.room.blocks.reduce((h, q) => (q.round ? Math.hypot((u - q.u) / wideOf(q), (t - q.t) / deepOf(q)) <= 1 : Math.abs(u - q.u) <= q.w && Math.abs(t - q.t) <= q.d) ? Math.max(h, q.h) : h, 0);
   function sorted(items) {
     const { kind, order = [] } = map.home, mine = items.filter(s => !s.got), age = s => s.got ? mine.findIndex(m => m.id === s.with) - .5 : mine.indexOf(s);
     const seat = s => { const i = order.indexOf(s.id); return i < 0 ? -1 : i; }; // 新しく増えたものは、まず手前に
@@ -209,7 +213,7 @@ function createGalaxy(on) {
   }
   function homeSeats(items) {
     const b = .3, k = .56 * vh() / (2 * b), shape = map.home.room;
-    room = { a: W * (W < 520 ? .34 : .3) / k * shape.w, b, top: b * shape.h };
+    room = { a: W * (W < 520 ? .36 : solid3() ? .345 : .3) / k * shape.w, b, top: b * shape.h };
     const things = items.filter(isCut), photos = items.filter(s => !isCut(s)), has = ORDER.filter(t => things.some(s => typeOf(s) === t));
     kinds = [['all', 'すべて', things.length || photos.length], ...has.map(t => [t, KINDS[t], things.filter(s => typeOf(s) === t).length]), ...(photos.length && things.length ? [['photo', '写真', photos.length]] : [])];
     if (!kinds.some(t => t[0] === map.tab)) map.tab = 'all';
@@ -225,16 +229,20 @@ function createGalaxy(on) {
     pages = Math.max(1, sheets.length); if (map.added) { map.page = Math.max(0, sheets.findIndex(p => p.some(s => s.id === map.added))); map.added = null; spots.clear(); } map.page = clamp(map.page, 0, pages - 1);
     const eye = H / 2 - (mobile ? 24 : 8) - H * .165, top = mobile ? 92 : 76, low = H - (mobile ? 84 : 96), here = sheets[map.page] || [];
     geo = { near: b * k / (low - eye), far: 1 / 1.14 };
-    const px = clamp(Math.sqrt(W * (low - top) * .3 / Math.max(here.length, 1)) / 1.42, 40, mobile ? 92 : 134);
+    // 部屋の中の場所が、画面のどこに見えるか（いつもの向きから見たとき）
+    const C = Math.cos(SEE.pitch), S = Math.sin(SEE.pitch), seen = (x, y, D) => { if (!solid3()) return [W / 2 + x * k / D, eye + y * k / D, k / D]; const Y = y - b * .5, Z = ROOM_L * (D - PD), m = k / nearOf(PD + (Y * S + Z * C) / ROOM_L); return [W / 2 + x * m, eye + (Y * C - Z * S + b * .5) * m, m]; };
+    if (solid3()) { let l = .12, r = .6; for (let i = 0; i < 24; i++) { const D = (l + r) / 2; if (seen(0, b, D)[1] > low) l = D; else r = D; } geo.near = r; } // いちばん手前の席が、画面の下にちょうど入る奥行き
+    const px = clamp(Math.sqrt(W * (low - top) * .3 / Math.max(here.length, 1)) / (solid3() ? 1.16 : 1.42), 40, solid3() ? mobile ? 116 : 172 : mobile ? 92 : 134);
     const key = [W, H, map.tab, map.page, shape.kind].join(); if (key !== spotKey) { spots.clear(); spotKey = key; }
     const own = map.tab === 'all' ? map.home.spot : {}, seats = ROOMS[shape.kind][sizeAt ? 'wide' : 'narrow'], taken = [], at = new Map();
     const o = { x: W / 2 + shape.win * room.a * k, y: eye + spotOf()[1] * k, r: winR() * k };
     const how = new Map(here.map(s => [s.id, howOf(s)])), sizeOf = s => px / k * (how.get(s.id) === 'desk' ? .74 : how.get(s.id) === 'wall' ? .92 : SCALE[typeOf(s)]);
-    const stand = (s, { u, t, up }) => { const D = depth(t), q = sizeOf(s) * k / D, x = W / 2 + u * room.a * k / D, base = eye + b * (1 - (up ?? heightAt(u, t))) * k / D; return { D, s: q, x, base, l: x - q * .38, r: x + q * .38, t: base - q * .86, b: base }; };
-    const hidden = (q, t) => Math.max(0, ...shape.blocks.map(v => { const D = depth(v.t - v.d); if (v.t - v.d >= t || Math.abs(W / 2 + v.u * room.a * k / D - q.x) > v.w * room.a * k / D + q.s * .2) return 0; return clamp((q.base - eye - b * (1 - v.h) * k / D) / q.s); })); // 手前の台にかくれる割合
+    const stand = (s, { u, t, up }) => { const D = depth(t), [x, base, m] = seen(u * room.a, b * (1 - (up ?? heightAt(u, t))), D), q = sizeOf(s) * m; return { D, s: q, x, base, l: x - q * .38, r: x + q * .38, t: base - q * .86, b: base }; };
+    const hidden = (q, t) => Math.max(0, ...shape.blocks.map(v => { const D = depth(v.t - deepOf(v)); if (v.t - deepOf(v) >= t || Math.abs(seen(v.u * room.a, b, D)[0] - q.x) > wideOf(v) * room.a * seen(0, b, D)[2] + q.s * .2) return 0; return clamp((q.base - seen(0, b * (1 - v.h), D)[1]) / q.s); })); // 手前の台にかくれる割合
     const lap = (p, q) => { const w = Math.min(p.r, q.r) - Math.max(p.l, q.l), h = Math.min(p.b, q.b) - Math.max(p.t, q.t); return w > 0 && h > 0 ? w * h / Math.min((p.r - p.l) * (p.b - p.t), (q.r - q.l) * (q.b - q.t)) : 0; };
-    const reach = (s, t, u) => { const D = depth(t), m = Math.min(.97, (W / 2 - 4 - sizeOf(s) * k / D * .42) * D / k / room.a); return clamp(u, -m, m); }; // 画面からはみ出さない
-    const set = (s, p) => { at.set(s.id, p); if (!p.on) taken.push(stand(s, p)); };
+    const reach = (s, t, u) => { const z = seen(0, b, depth(t))[2], m = Math.min(.97, (W / 2 - 4 - sizeOf(s) * z * .42) / z / room.a); return clamp(u, -m, m); }; // 画面からはみ出さない
+    const set = (s, p) => { if (how.get(s.id) === 'wall') p = { ...p, t: back_(.995) }; at.set(s.id, p); // 壁の物は、画面の形が変わっても壁の表面に
+      if (!p.on) taken.push(stand(s, p)); };
     const desks = here.filter(s => typeOf(s) === 'desk'), load = new Map(desks.map(s => [s.id, 0]));
     for (const s of here) { // 自分で動かしたものと、もう決めた場所
       const p = own[s.id] || spots.get(s.id), w = how.get(s.id);
@@ -326,10 +334,10 @@ function createGalaxy(on) {
       taken.push(best);
       return best;
     };
-    let order = 0, falls = 0;
+    let order = 0;
     const put = (key, n) => { nodes.set(key, { key, tint: TINT[key.charCodeAt(key.length - 1) % 3], vol: VOL[nodes.size % VOL.length], deep: 0, sizeA: .11, sizeB: .105, showA: 1, showB: 0, bx: 0, by: 0, group: -1, ...n }); };
     for (const { s, x, y, f, size, qD, qy, want, u, t, hide, how, on: on_ } of home) { const p = old.get(s.id); put(s.id, { s, qD, qy, tx: x ?? (p && p.home ? p.tx : 0), ty: y ?? (p && p.home ? p.ty : 0), f: p && p.home && p.on > .02 ? p.f : f, tf: f, u, t, hide, how, on_, home: true, sizeA: size, want, on: p && p.home ? p.on : want });
-      if (!(p && p.home) && want && motion && (data.intro || map.built)) Object.assign(nodes.get(s.id), { on: 0, lift: 1.5, pull: 0, wait: performance.now() + (data.intro ? 260 + falls++ * 110 : 0) }); } // ひとつずつ、上から降りてきて着地する
+      if (!(p && p.home) && want && motion && (data.intro || map.built)) Object.assign(nodes.get(s.id), { on: 0 }); } // 静かに現れる
     for (const s of data.wild) { const [tx, ty] = drift(moodsOf(s)[0], order++); put(s.id, { s, tx, ty, deep: order % 5 * .09 - .18 }); }
     const lights = Math.min(24, data.unmet - data.wild.filter(s => s.only).length);
     for (let i = 0; i < lights; i++) { const g = i * 4 % 9, [tx, ty] = drift(g, 200 + i); put('light' + i, { tx, ty, deep: i % 4 * .1 - .2, sizeA: .07, light: true, bx: Math.cos(i * 2.4) * (1.1 + i * .04) * wide, by: Math.sin(i * 2.4) * (1.1 + i * .04) / wide, showB: .5 }); }
@@ -469,7 +477,7 @@ function createGalaxy(on) {
       for (const v of live) { const q = goal.find(q => q.id === v.id) || { ...v, h: 0 }; v.round = q.round; for (const i of ['u', 't', 'w', 'd', 'h']) { const d = q[i] - v[i]; if (Math.abs(d) > .0006) { v[i] += d * (motion ? 1 - Math.exp(-dt / 220) : 1); request(); } else v[i] = q[i]; } }
       live = live.filter(v => v.h > .002 || goal.some(q => q.id === v.id));
     }
-    for (const n of map.nodes) if (n.home && n.wait > now) request(); else if (n.home && n.on !== n.want) { // 種類やページを変えたとき、大きくなって現れ、小さくなって消える
+    for (const n of map.nodes) if (n.home && n.on !== n.want) { // 種類やページを変えたとき、大きくなって現れ、小さくなって消える
       n.on += (n.want - n.on) * (motion ? 1 - Math.exp(-dt / 160) : 1);
       if (Math.abs(n.want - n.on) < .01) n.on = n.want;
       request();
@@ -478,11 +486,13 @@ function createGalaxy(on) {
     if ((mode === 'home' || mode === 'hyoryu') && motion && !sheet.open && Math.hypot(look.tx - look.x, look.ty - look.y) > .01) request();
     fresh = 0;
     if (solid3()) { // 見る向きと、持ち上げたときの浮きぐあい
-      const f = motion ? 1 - Math.exp(-dt / 300) : 1, still = held || grab || editing || !motion, gx = still ? orb.x : look.x * .06 + Math.sin(clock * 1.3) * .012, gy = still ? orb.y : -look.y * .02;
-      for (const [i, goal] of [['yaw', orb.ty], ['pitch', orb.tp], ['x', gx], ['y', gy]]) { const d = goal - orb[i]; if (Math.abs(d) > .0004) { orb[i] += d * f; if (world === 'home' && !sheet.open) request(); } }
-      { const goal = editing || (held && n_floor(held)) ? 1 : 0; if (Math.abs(goal - lines) > .004) { lines += (goal - lines) * f; request(); } else lines = goal; }
-      for (const n of map.nodes) if (n.home) feel(n, dt / 1000);
-      for (const n of map.nodes) if (n.home && !(n.wait > now) && (n === held || n === hot || n.lift || rides(n))) { const goal = n === held ? 1 : rides(n) || (n === hot && !editing ? .2 : 0), h = dt / 1000; n.lift = n.lift || 0; n.pull = (n.pull || 0) + ((goal - n.lift) * 420 - (n.pull || 0) * (goal ? 34 : 22)) * h; n.lift += n.pull * h; if (!goal && Math.abs(n.lift) < .004 && Math.abs(n.pull) < .05) n.lift = n.pull = 0; request(); }
+      const f = motion ? 1 - Math.exp(-dt / 300) : 1, quick = motion ? 1 - Math.exp(-dt / (orb.hand ? 70 : 340)) : 1, still = held || grab || orb.hand || editing || !motion; // 指についていき、離すと、すべるように止まる
+      const calm = still ? 0 : (1 - side), gx = still ? orb.x : calm * (look.x * .07 + Math.sin(clock * .42) * .045), gy = still ? orb.y : calm * (-look.y * .04 + Math.sin(clock * .31) * .018); // 触れていないときも、ゆっくり息をするように角度が動く
+      const was = orb.yaw;
+      for (const [i, goal] of [['yaw', orb.ty], ['pitch', orb.tp], ['x', gx], ['y', gy]]) { const d = goal - orb[i]; if (Math.abs(d) > .0004) { orb[i] += d * (i === 'yaw' || i === 'pitch' ? quick : f); if (world === 'home' && !sheet.open) request(); } }
+      if (motion && world === 'home') for (const n of map.nodes) if (n.home) sway(n, Math.min(.034, dt / 1000), orb.yaw - was);
+      { const goal = editing || (held && (n_floor(held) || (grab && grab.lamp && grab.type === 'thing'))) ? 1 : 0; if (Math.abs(goal - lines) > .004) { lines += (goal - lines) * f; request(); } else lines = goal; }
+      for (const n of map.nodes) if (n.home && (n === held || n.lift || rides(n))) { const goal = (n === held && n.how !== 'hang') || rides(n) ? 1 : 0; n.lift = (n.lift || 0) + (goal - (n.lift || 0)) * (motion ? 1 - Math.exp(-dt / 90) : 1); if (Math.abs(goal - n.lift) < .004) n.lift = goal; request(); }
     }
     aim();
     const u = pass ? clamp((now - pass.time) / WARP) : 0;
@@ -529,11 +539,11 @@ function createGalaxy(on) {
   // 90度まわした場面。q は、0が正面、1が真横。奥の壁を軸に回るので、部屋は左へ、その奥にあった漂流空間は右へ出る
   function abreast(q, now) {
     const { a, b, top: c_ } = room, kh = unit() * homeZoom(), C = Math.cos(q * Math.PI / 2), S = Math.sin(q * Math.PI / 2), L = .42 * W / (kh * .6);
-    const v = world === 'home' ? main() : { x: 0, y: 0, k: kh }, ox = v.x * (1 - q), oy = v.y * (1 - q), k = kh + (v.k - kh) * (1 - q), fade = world === 'home' ? 1 : clamp((q - .3) / .5);
-    const bare = (x, y, D) => { [x, y, D] = spun(x, y, D, { flat: q }); const Z = L * (D - 1), X = x - ox; return [X * C + Z * S, y - oy, (L + Z * C - X * S * .5) / L]; };
+    const v = world === 'home' ? main() : { x: 0, y: 0, k: kh }, ox = v.x * (1 - q), oy = v.y * (1 - q), lens = solid3() ? LENS + (1 - LENS) * q : 1, k = kh + (v.k - kh) * (1 - q), fade = world === 'home' ? 1 : clamp((q - .3) / .5);
+    const bare = (x, y, D) => { [x, y, D] = spun(x, y, D, { flat: q }); const Z = L * (D - 1), X = x - ox; return [X * C + Z * S, y - oy, (L + Z * C * lens - X * S * .5) / L]; };
     const at = (x, y, D) => { // D は、見ている人からの距離（奥の壁が1）
       [x, y, D] = spun(x, y, D, { flat: q });
-      const Z = L * (D - 1), X = x - ox, f = L / Math.max(.04 * L, L + Z * C - X * S * .5);
+      const Z = L * (D - 1), X = x - ox, f = L / Math.max(.04 * L, L + Z * C * lens - X * S * .5);
       return [W / 2 + (X * C + Z * S) * k * f, mid() + (y - oy) * k * f, k * f];
     };
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
@@ -647,8 +657,8 @@ function createGalaxy(on) {
     for (const n of map.nodes) {
       const sway = motion && !n.home ? .022 * (1 - side) : 0;
       if (n.home && solid3() && n.f) { // 立体の部屋では、足もとの場所から決める
-        const size = n.sizeA * (.55 + .45 * n.on), up = Math.max(0, n.lift || 0) * .055, [x, y, k] = put3(view, n.ax, n.ay + n.sizeA / 2 - up, 1 / n.f), foot = put3(view, n.ax, n.ay + n.sizeA / 2, 1 / n.f);
-        n.size = Math.min(size * k, view.go ? 900 : 520); n.sx = x; n.sy = y - n.size / 2; n.fx = foot[0]; n.fy = foot[1]; n.mix = n.text = 1; n.show = (w === 'home' ? n.on : 0) * (1 - side) + n.showB * side; if (view.go) n.show *= clamp((1 / n.f - view.go - .04) / .08); continue;
+        const size = n.sizeA * (.55 + .45 * n.on), up = (n.lift || 0) * .03, [x, y, k] = put3(view, n.ax, n.ay + n.sizeA / 2 - up, 1 / n.f), foot = put3(view, n.ax, n.ay + n.sizeA / 2, 1 / n.f);
+        n.size = Math.min(size * k, view.go ? 900 : 520); n.sx = x; n.sy = y - n.size / 2; n.fx = foot[0]; n.fy = foot[1]; n.mix = n.text = 1; n.show = (w === 'home' ? n.on : 0) * (1 - side) + n.showB * side; if (view.go) n.show *= clamp((nearOf(1 / n.f, view.go) - .04) / .08); continue;
       }
       const [x, y, k] = screen(n.ax + Math.sin(clock * 3 + n.tx * 9) * sway, n.ay + Math.cos(clock * 2.3 + n.ty * 9) * sway, n.bx, n.by, n.home ? n.f - 1 : n.deep);
       const room_for = !n.home && !view.span && !view.small; // つながってひらいたものは、少し場所をゆずりあう
@@ -666,30 +676,24 @@ function createGalaxy(on) {
     drawBack(w); locate(w); drawWorld(w);
   }
   // ---- 立体の部屋（room3d.js）。丸窓の所は穴があいていて、先に描いた空が見える ----
-  const sunOf = () => { const t = clamp(map.home.room.sun ?? .2), q = -1.25 + 2.5 * t, up = .85 + .5 * Math.sin(Math.PI * t), n = Math.hypot(.8, up); return [Math.sin(q) * .8 / n, -up / n, -Math.cos(q) * .8 / n]; };
-  // 触り心地。写真1枚ごとに、かたむき（tilt）としなり（bend）を、ばねで動かす。吊るした照明は振り子のように、植物は風を受けたように
-  let hot = null; // 指やマウスが触れているもの
-  const rides = n => { const d = n.how === 'on' && (held || hot); return d && d.s && d.s.id === n.on_ ? d === held ? 1.12 : editing ? 0 : .22 : 0; }; // 机を持ち上げると、上のものもついてくる
-  const swings = n => n.how === 'hang', bends = n => n.s && typeOf(n.s) === 'plant';
-  function feel(n, h) {
-    if (!h) return; const vx = (n.ax - (n.ox_ ?? n.ax)) / h; n.ox_ = n.ax;
-    if (!motion) return;
-    const push = n === held ? clamp(-vx * (swings(n) ? .5 : .22), -.42, .42) : 0;
-    const spring = (key, goal, k, c) => { const v = n[key] || 0, s = n[key + '_'] || 0; if (!v && !s && !goal) return; const s1 = s + ((goal - v) * k - s * c) * h; n[key + '_'] = s1; n[key] = v + s1 * h; if (!goal && Math.abs(n[key]) < .0006 && Math.abs(s1) < .006) n[key] = n[key + '_'] = 0; request(); };
-    spring('tilt', push, swings(n) ? 46 : 150, swings(n) ? 2.4 : 11); if (bends(n)) spring('bend', push * .8, 70, 4.2);
+  const sunOf = () => { const t = .2, q = -1.25 + 2.5 * t, up = .85 + .5 * Math.sin(Math.PI * t), n = Math.hypot(.8, up); return [Math.sin(q) * .8 / n, -up / n, -Math.cos(q) * .8 / n]; };
+  const rides = n => n.how === 'on' && held && held.s && held.s.id === n.on_; // 机を持ち上げると、上のものもついてくる
+  // 部屋を回したり、つかんで動かしたりすると、吊るした照明と植物が、少し遅れてついてくる
+  const hung = n => n.how === 'hang', leafy = n => n.how === 'floor' && n.s && typeOf(n.s) === 'plant';
+  function sway(n, h, turn) {
+    if (!h) return; const vx = (n.ax - (n.ox_ ?? n.ax)) / h; n.ox_ = n.ax; if (!hung(n) && !leafy(n)) return;
+    const key = hung(n) ? 'tilt' : 'bend', v = n[key] || 0, s = n[key + '_'] || 0, push = clamp((n === held ? -vx * .16 : 0) - turn / h * .07, -.16, .16); if (!v && !s && Math.abs(push) < .002) return;
+    const s1 = s + ((push - v) * (hung(n) ? 26 : 40) - s * (hung(n) ? 3.6 : 7)) * h; n[key + '_'] = s1; n[key] = v + s1 * h; if (Math.abs(push) < .002 && Math.abs(n[key]) < .0008 && Math.abs(s1) < .004) n[key] = n[key + '_'] = 0; request();
   }
-  // 近くを通ると、そよぐ
-  function breeze(x, y, dx) { if (!motion || editing || held) return; for (const n of map.nodes) if (n.home && n.want && (swings(n) || bends(n)) && Math.hypot(n.sx - x, n.sy - y) < n.size * .6) { const p = clamp(dx, -30, 30); if (swings(n)) n.tilt_ = clamp((n.tilt_ || 0) + p * .012, -1.1, 1.1); else n.bend_ = clamp((n.bend_ || 0) + p * .016, -1.3, 1.3); request(); } }
-  const poseOf = (n, h) => { const up = clamp(n.lift || 0), dip = clamp(-(n.lift || 0), 0, .3); return { tilt: n.tilt || 0, bend: n.bend || 0, wide: 1 + dip * .5, tall: 1 - dip * .8, big: 1 + .07 * up, grip: swings(n) ? h + room.b * .9 : h * .85 * up }; }; // 着地すると、少し沈んで戻る
   let fresh = 0; // 切り抜きの用意は重いので、1コマにひとつずつ
   const in3 = n => { if (!n.home || n.on <= .02 || !isCut(n.s)) return false; if (cutReady(n.s)) return true; if (fresh) { request(); return false; } const cut = cutOf(n.s, relay); if (cut) { solidOf(cut); fresh = 1; } return !!cut; };
-  const cards = () => map.nodes.filter(in3).map(n => { const cut = cutOf(n.s), size = n.sizeA * (.55 + .45 * n.on), [w, h] = cutBox(cut, n.s, size); return { pose: poseOf(n, h), id: n.s.id, canvas: solidOf(cut), x: n.ax, y: n.ay + n.sizeA / 2 - Math.max(0, n.lift || 0) * .055, z: ROOM_L / n.f, w, h, alpha: n.on, cord: n.how === 'hang', stand: n.how === 'floor' }; });
+  const cards = () => map.nodes.filter(in3).map(n => { const cut = cutOf(n.s), size = n.sizeA * (.55 + .45 * n.on), [w, h] = cutBox(cut, n.s, size); return { pose: { tilt: n.tilt || 0, bend: (n.bend || 0) * .6, grip: hung(n) ? h + room.b * .9 : 0 }, id: n.s.id, canvas: solidOf(cut), x: n.ax, y: n.ay + n.sizeA / 2 - (n.lift || 0) * .03, z: ROOM_L / n.f, w, h, alpha: n.on, cord: n.how === 'hang', wall: n.how === 'wall', stand: n.how === 'floor' }; });
   function model(v, { at, alpha = 1, ...more } = {}) { // at：部屋の中の位置を [横, 縦, 遠さ] に変える式
-    at ||= (x, y, D) => { const [X, Y, Z] = spun(x, y, D, v); return [X - v.x, Y - v.y, Z - (v.go || 0)]; };
+    at ||= (x, y, D) => { const [X, Y, Z] = spun(x, y, D, v); return [X - v.x, Y - v.y, nearOf(Z, v.go)]; };
     const o = at(0, 0, 0), d = [at(1, 0, 0), at(0, 1, 0), at(0, 0, 1)], m = [0, 1, 2].map(i => [d[0][i] - o[i], d[1][i] - o[i], d[2][i] - o[i], o[i]]);
     const det = (a, b, c) => a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]), T = m.map(r => -r[3]), swap = i => m.map((r, j) => r.slice(0, 3).map((q, k) => k === i ? T[j] : q)), D0 = det(...m.map(r => r.slice(0, 3))) || 1e-9, eye = [0, 1, 2].map(i => det(...swap(i)) / D0);
     const { a, b } = room, [wx, wy] = spotOf(), [yaw] = turned_(v), ratio = sharp();
-    const blocks = live.filter(q => q.h > .002).map(q => ({ l: q.round ? (q.u - wideOf(q)) * a : Math.max(-a, (q.u - q.w) * a), r: q.round ? (q.u + wideOf(q)) * a : Math.min(a, (q.u + q.w) * a), n: Math.max(.02, depth(q.t - q.d)) * ROOM_L, f: (q.round ? depth(q.t + q.d) : Math.min(1, depth(q.t + q.d))) * ROOM_L, h: q.h * b, round: !!q.round }));
+    const blocks = live.filter(q => q.h > .002).map(q => ({ l: q.round ? (q.u - wideOf(q)) * a : Math.max(-a, (q.u - q.w) * a), r: q.round ? (q.u + wideOf(q)) * a : Math.min(a, (q.u + q.w) * a), n: (q.round ? depth(q.t - deepOf(q)) : Math.max(-.04, depth(q.t - q.d))) * ROOM_L, f: (q.round ? depth(q.t + deepOf(q)) : Math.min(1, depth(q.t + q.d))) * ROOM_L, h: q.h * b, round: !!q.round }));
     const more_ = deep3.draw({ a, b, blocks, hole: [wx, wy, winR()], cards: cards(), sun: sunOf(), m, eye: [eye[0], eye[1], eye[2] * ROOM_L], k: v.k, cx: v.cx, cy: v.cy, W, H, ratio, face: [Math.cos(yaw), Math.sin(yaw)], bake: !pass, grid: (n => n < .01 ? 0 : n)(lines), ...more });
     ctx.save(); ctx.globalAlpha = alpha * (1 - side) ** 1.5; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(deep3.canvas, 0, 0); ctx.restore(); // 点と点をぴったり合わせて写す。伸び縮みさせると、ぼける
     if (more_ && !pass) request();
@@ -752,17 +756,43 @@ function createGalaxy(on) {
   }
   // ---- 部屋をつくる：台をつかんで動かす。丸い印で、高さと広さを変える ----
   const inRoom = (x, y, D) => solid3() ? put3(view, x, y, D) : screen(x, y, 0, 0, 1 / D - 1), block = () => map.home.room.blocks.find(q => q.id === sel);
-  const floorAt = (x, y, up = 0) => { if (solid3()) { const p = ray(x, y, 1, room.b * (1 - up), view); return p ? [clamp(p[0] / room.a, -1, 1), back_(clamp(p[2], .2, 1))] : [0, .5]; } const D = clamp((room.b * (1 - up) - view.y) * view.k / Math.max(1, y - view.cy), .2, 1); return [((x - view.cx) * D / view.k + view.x) / room.a, back_(D)]; }; // 画面の位置が、床のどこか
+  const floorAt = (x, y, up = 0) => { if (solid3()) { const p = ray(x, y, 1, room.b * (1 - up), view); return p ? [clamp(p[0] / room.a, -1, 1), back_(clamp(p[2], .05, 1))] : [0, .5]; } const D = clamp((room.b * (1 - up) - view.y) * view.k / Math.max(1, y - view.cy), .2, 1); return [((x - view.cx) * D / view.k + view.x) / room.a, back_(D)]; }; // 画面の位置が、床のどこか
+  // 吊るした照明。つかむと床の上をすべるように左右と奥行きが動き、「↕」で高さが変わる。lamp：「↕」を出している照明
+  let lamp = null;
+  const hangs = () => mode === 'home' && !data.intro ? map.nodes.filter(n => n.home && n.want && n.how === 'hang' && n.on > .5 && (editing ? !sel : n.s.id === lamp)) : [];
+  const knob = n => { const w = cutBox(cutOf(n.s), n.s, n.size)[0] / 2 + (mobile ? 22 : 18); return [n.sx + (n.sx + w > W - 20 ? -w : w), n.sy]; };
+  function moveLamp(dx, dy) {
+    const { a, b } = room, { u, t, up, foot } = grab.lamp, end = back_(1) - .05, n = grab.n, k = z => inRoom(u * a, b, z), [w, tall] = cutBox(cutOf(n.s), n.s, n.sizeA), side_ = Math.max(.3, 1 - w / 2 / a - .01);
+    const highest = z => { const m = k(depth(z)); return Math.min(1 + room.top / b - .3, (m[1] - tall * m[2] - 14) / m[2] / Math.cos(orb.pitch) / b); }; // 画面の上に出ていかない高さ
+    if (grab.type === 'cord') { place_(n.s.id, { u, t, up: clamp(up - dy / k(depth(t))[2] / Math.cos(orb.pitch) / b, .4, highest(t)) }); return; }
+    const X = foot[0] + dx, want = foot[1] + dy, end_ = k(depth(end)), p = ray(X, want, 1, b, view), far = !p || back_(p[2]) > end; // 床のはしまで来たら、残りは高さになる
+    let U = p ? p[0] / a : u, T = p ? back_(p[2]) : end, over = null, miss = mobile ? 26 : 22; if (far) { T = end; U = u + (X - end_[0]) / end_[2] / Math.cos(orb.yaw + orb.x) / a; } T = clamp(T, 0, end); U = clamp(U, -side_, side_);
+    const y = T === end || T === 0 ? inRoom(U * a, b, depth(T))[1] : want;
+    if (Math.abs(want - y) < miss) for (const q of [...map.nodes.filter(d => d.home && d.want && d.how === 'floor' && typeOf(d.s) === 'desk'), ...map.home.room.blocks.filter(q => q.h < 1.2)]) { // 机や台のまんなかに近づくと、ぴたりとそろう
+      const m = inRoom(q.u * a, b, depth(q.t)), gap = Math.hypot(m[0] - X, m[1] - y); if (gap < miss) { miss = gap; over = q; }
+    }
+    if (over) { U = over.u; T = clamp(over.t, 0, end); }
+    const h = heightAt(U, T); grab.over = over;
+    place_(n.s.id, { u: clamp(U, -side_, side_), t: T, up: clamp(up - (over ? 0 : (want - y) / k(depth(T))[2] / b), h < 1.2 ? h + .3 : .4, highest(T)) });
+  }
+  function lampGuide() { // 照明の真下を示す線と輪
+    const n = held, d = grab && grab.over, D = 1 / n.f, k = inRoom(n.ax, room.b * (1 - heightAt(n.u, n.t)), D), r = n.size * .4; let [x, y] = k;
+    if (d && d.s) { const c_ = cutOf(d.s), h = c_ ? cutBox(c_, d.s, d.size)[1] : d.size * .6; y = d.sy + d.size / 2 - h * .88; x = d.sx; }
+    ctx.save(); ctx.globalAlpha = 1; ctx.strokeStyle = ctx.fillStyle = '#996939'; ctx.lineWidth = 1.2; ctx.setLineDash([3, 4]); ctx.beginPath(); ctx.moveTo(n.fx, Math.min(n.fy, y)); ctx.lineTo(x, y); ctx.stroke();
+    ctx.setLineDash(d ? [] : [4, 4]); ctx.beginPath(); ctx.ellipse(x, y, r, r * Math.sin(orb.pitch + .04), 0, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.arc(x, y, d ? 3.4 : 2, 0, 7); ctx.fill(); ctx.restore();
+  }
+  const rimOf = q => q.round ? inRoom((q.u + wideOf(q) * .707) * room.a, room.b, depth(q.t - deepOf(q) * .707)) : inRoom((q.u + q.w) * room.a, room.b, depth(q.t - q.d)); // 大きさを変える印の場所
   function handles() {
     const { a, b, top } = room, q = editing && block(), safe = ([x, y]) => [clamp(x, 24, W - 24), clamp(y, 24, H - (mobile ? 92 : 100))], o = windowOf(main());
-    const rim = ['winsize', [o.x + o.r * .757, o.y + o.r * .757], '⤡'], list = q ? [['high', inRoom(q.u * a, b * (1 - q.h), depth(q.t - q.d)), '↕'], ['size', inRoom((q.u + q.w) * a, b, depth(q.t - q.d)), '⤡']] : editing ? [['wide', inRoom(a, mobile ? b * .7 : (b - top) / 2, 1), '↔'], ['tall', inRoom(0, -top, 1), '↕'], rim] : [rim];
-    return list.map(([type, p, sign]) => { const [x, y] = safe(p); return { type, x, y, sign }; });
+    const rim = ['winsize', [o.x + o.r * .757, o.y + o.r * .757], '⤡'], list = q ? [['high', inRoom(q.u * a, b * (1 - q.h), depth(q.t - deepOf(q))), '↕'], ['size', rimOf(q), '⤡']] : editing ? [['wide', inRoom(a, mobile ? b * .7 : (b - top) / 2, 1), '↔'], ['tall', inRoom(0, -top, 1), '↕'], rim] : [rim];
+    for (const n of hangs()) list.push(['cord', knob(n), '↕', n]);
+    return list.map(([type, p, sign, n]) => { const [x, y] = safe(p); return { type, x, y, sign, n }; });
   }
   const cornersOf = q => { const { a, b } = room, [l, r, n, f, y] = [(q.u - q.w) * a, (q.u + q.w) * a, depth(q.t - q.d), Math.min(1, depth(q.t + q.d)), b * (1 - q.h)]; return [[[l, y, n], [r, y, n], [r, b, n], [l, b, n]], [[l, y, n], [r, y, n], [r, y, f], [l, y, f]]].map(s => s.map(p => inRoom(...p))); };
   function drawHandles() {
     const q = block(), trace = pts => { pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); };
     ctx.save(); ctx.globalAlpha = 1; ctx.strokeStyle = '#996939'; ctx.lineWidth = 1.2;
-    if (q) { const [front, lid] = cornersOf(q); ctx.beginPath(); if (q.round) for (const h of [q.h, 0]) trace([...Array(49)].map((_, i) => { const g = i / 48 * Math.PI * 2; return inRoom((q.u + Math.cos(g) * wideOf(q)) * room.a, room.b * (1 - h), Math.min(1, depth(q.t + Math.sin(g) * q.d))); })); else { trace(front); if (q.h < 1) trace(lid); } ctx.stroke(); }
+    if (q) { const [front, lid] = cornersOf(q); ctx.beginPath(); if (q.round) for (const h of [q.h, 0]) trace([...Array(49)].map((_, i) => { const g = i / 48 * Math.PI * 2; return inRoom((q.u + Math.cos(g) * wideOf(q)) * room.a, room.b * (1 - h), Math.min(1, depth(q.t + Math.sin(g) * deepOf(q)))); })); else { trace(front); if (q.h < 1) trace(lid); } ctx.stroke(); }
     else if (editing && !solid3()) { const { a, b, top } = room; ctx.setLineDash([3, 5]); ctx.beginPath(); trace([[-a, -top], [a, -top], [a, b], [-a, b]].map(([x, y]) => inRoom(x, y, 1))); ctx.stroke(); ctx.setLineDash([]); }
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = (editing ? 16 : 13) + 'px sans-serif'; if (!editing) ctx.globalAlpha = grab ? 1 : .82 * grow;
     for (const h of handles()) { ctx.shadowColor = 'rgba(60,50,36,.28)'; ctx.shadowBlur = 8; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(h.x, h.y, editing ? 15 : 11, 0, 7); ctx.fill(); ctx.shadowColor = 'transparent'; ctx.stroke(); ctx.fillStyle = '#996939'; ctx.fillText(h.sign, h.x, h.y + 1); }
@@ -772,10 +802,10 @@ function createGalaxy(on) {
   const flatAt = (x, y) => [...map.home.room.blocks].sort((p, q) => p.t - p.d - q.t + q.d).find(q => { const [front, lid] = cornersOf(q); return inside(front, x, y) || (q.h < 1 && inside(lid, x, y)); });
   function blockAt(x, y) { // 目から指の先へのびる線が、最初に当たる台
     if (!solid3()) return flatAt(x, y);
-    const v = main(), px = (x - v.cx) / v.k, py = (y - v.cy) / v.k, p = unspun(v.x, v.y, 0, v), q = unspun(v.x + px, v.y + py, 1, v);
-    for (let i = 20; i < 420; i++) {
-      const [X, Y, D] = p.map((o, j) => o + (q[j] - o) * i / 280); if (D < .1 || D > 1 || Y > room.b) continue;
-      const u = X / room.a, t = back_(D), h = 1 - Y / room.b, hits = map.home.room.blocks.filter(q => h <= q.h && (q.round ? Math.hypot((u - q.u) / wideOf(q), (t - q.t) / q.d) <= 1 : Math.abs(u - q.u) <= q.w && Math.abs(t - q.t) <= q.d));
+    const v = main(), px = (x - v.cx) / v.k, py = (y - v.cy) / v.k, p = unspun(v.x, v.y, EYE(), v), q = unspun(v.x + px, v.y + py, 1, v);
+    for (let i = 0; i < 900; i++) {
+      const [X, Y, D] = p.map((o, j) => o + (q[j] - o) * (.4 + i / 1000)); if (D < .05 || D > 1 || Y > room.b) continue;
+      const u = X / room.a, t = back_(D), h = 1 - Y / room.b, hits = map.home.room.blocks.filter(q => h <= q.h && (q.round ? Math.hypot((u - q.u) / wideOf(q), (t - q.t) / deepOf(q)) <= 1 : Math.abs(u - q.u) <= q.w && Math.abs(t - q.t) <= q.d));
       if (hits.length) return hits.reduce((a, b) => a.w * a.d < b.w * b.d ? a : b);
     }
   }
@@ -789,7 +819,7 @@ function createGalaxy(on) {
   }
   function removeBlock() { remember(); map.home.room.blocks = map.home.room.blocks.filter(q => q.id !== sel); sel = null; saveHome(); settle(); }
   function toRoom(kind) { // 用意した部屋に替える。プロダクトも、その部屋に似合う所へ
-    remember(); map.home.room = { ...roomOf(kind), sun: map.home.room.sun }; map.home.spot = {}; spots.clear(); sel = null; saveHome(); settle();
+    remember(); map.home.room = roomOf(kind); map.home.spot = {}; spots.clear(); sel = null; saveHome(); settle();
   }
   // 台や部屋の、小さな模型の絵
   function mini(blocks, w = 64, h = 40) {
@@ -811,7 +841,7 @@ function createGalaxy(on) {
       for (const [kind, [name, shape]] of Object.entries(PIECES)) {
         const b = el('button', { type: 'button', className: 'piece', title: '部屋へ引き出す' }, mini([{ u: 0, t: 0, ...shape }]), el('span', {}, name)); let from = null, out = false;
         b.onpointerdown = e => { if (e.button || b.disabled) return; from = pos(e); out = false; b.setPointerCapture(e.pointerId); };
-        b.onpointermove = e => { if (!from) return; const p = pos(e); if (!out && from[1] - p[1] > 34) { const q = addBlock(kind, p); if (!q) return; out = true; const foot = inRoom(q.u * room.a, room.b, depth(q.t - q.d)); hold('block', q, foot[0], foot[1]); grab.kept = true; grab.riders = []; } if (out && grab) grabMove(...p); };
+        b.onpointermove = e => { if (!from) return; const p = pos(e); if (!out && from[1] - p[1] > 34) { const q = addBlock(kind, p); if (!q) return; out = true; const foot = inRoom(q.u * room.a, room.b, depth(q.t - deepOf(q))); hold('block', q, foot[0], foot[1]); grab.kept = true; grab.riders = []; } if (out && grab) grabMove(...p); };
         b.onpointerup = b.onpointercancel = () => { if (out) drop(); from = null; };
         b.onclick = () => { if (!out) addBlock(kind); out = false; };
         tray.append(b);
@@ -832,7 +862,7 @@ function createGalaxy(on) {
     settle();
   }
   function place_(id, p) { if (map.tab === 'all') map.home.spot[id] = p; else spots.set(id, p); } // 種類ごとに見ているときの移動は、その場かぎり
-  function moveBlock(q, u, t) { q.u = clamp(u, -1 + q.w, 1 - q.w); q.t = clamp(t, q.d - .12, back_(1) - q.d); }
+  function moveBlock(q, u, t) { q.u = clamp(u, -1 + q.w, 1 - q.w); const d = deepOf(q); q.t = clamp(t, d - .12, q.round ? back_(1) : back_(1) - d); }
   const STEP = .075; // 床の目もりの幅（room3d.js の線と同じ）
   function snap(q) { // 目もりや、となりの台の端に近づくと、ぴたりとそろう
     if (q.round) return; const others = map.home.room.blocks.filter(v => v !== q && !v.round), pull = (v, list, near) => { const goal = [Math.round(v / STEP) * STEP, ...list].sort((a, b) => Math.abs(a - v) - Math.abs(b - v))[0]; return Math.abs(goal - v) < near ? goal : v; };
@@ -840,18 +870,20 @@ function createGalaxy(on) {
     moveBlock(q, l / room.a + q.w, n + q.d);
   }
   function grabAt(x, y) {
-    const h = handles().find(h => Math.hypot(h.x - x, h.y - y) < 25), n = !h && hit(x, y), q = h ? h.type !== 'winsize' && block() : !n && editing && blockAt(x, y), o = windowOf(main()), w = !h && !n && !q && Math.hypot(o.x - x, o.y - y) < o.r;
-    grab = h ? { type: h.type } : n && n.home ? { type: 'thing', n, dx: n.sx - x, dy: n.sy + n.size / 2 - y } : q ? { type: 'block' } : w ? { type: 'win', dx: o.x - x, dy: o.y - y } : null;
-    if (grab && grab.type === 'block') sel = q.id; else if (!h || h.type === 'winsize') sel = null;
+    const h = handles().find(h => h.type === 'cord' && Math.hypot(h.x - x, h.y - y) < 22) || handles().find(h => Math.hypot(h.x - x, h.y - y) < 25), n = !h && hit(x, y), q = h ? h.type !== 'winsize' && h.type !== 'cord' && block() : !n && editing && blockAt(x, y), o = windowOf(main()), w = !h && !n && !q && Math.hypot(o.x - x, o.y - y) < o.r;
+    grab = h ? { type: h.type, n: h.n } : n && n.home ? { type: 'thing', n, dx: n.sx - x, dy: n.sy + n.size / 2 - y } : q ? { type: 'block' } : w ? { type: 'win', dx: o.x - x, dy: o.y - y } : null;
+    if (grab && grab.type === 'block') sel = q.id; else if (!h || h.type === 'winsize' || h.type === 'cord') sel = null;
+    lamp = grab && grab.n && grab.n.how === 'hang' ? grab.n.s.id : null;
     if (!grab) { request(); return; }
     hold(grab.type, q, x, y);
-    if (grab.n) { held = grab.n; held.ox_ = held.ax; tap_(8); }
+    if (grab.n) held = grab.n;
     request();
   }
   function hold(type, q, x, y) {
     grab = { ...grab, type };
     const shape = map.home.room; Object.assign(grab, { q, was: q ? { ...q } : { ...shape }, x, y });
-    if (q) { grab.foot = inRoom(q.u * room.a, room.b, depth(q.t - q.d)); grab.corner = inRoom((q.u + q.w) * room.a, room.b, depth(q.t - q.d)); grab.riders = map.nodes.filter(n => n.home && n.want && n.how === 'floor' && Math.abs(n.u - q.u) <= q.w && Math.abs(n.t - q.t) <= q.d && heightAt(n.u, n.t) === q.h).map(n => ({ id: n.s.id, u: n.u, t: n.t })); }
+    if (grab.n && grab.n.how === 'hang') { const n = grab.n; grab.lamp = { u: n.u, t: n.t, up: 1 - (n.ay + n.sizeA / 2) / room.b, foot: inRoom(n.u * room.a, room.b, depth(n.t)) }; }
+    if (q) { grab.foot = inRoom(q.u * room.a, room.b, depth(q.t - deepOf(q))); grab.corner = rimOf(q); grab.riders = map.nodes.filter(n => n.home && n.want && n.how === 'floor' && Math.abs(n.u - q.u) <= wideOf(q) && Math.abs(n.t - q.t) <= deepOf(q) && heightAt(n.u, n.t) === q.h).map(n => ({ id: n.s.id, u: n.u, t: n.t })); }
   }
   function grabMove(x, y) {
     const { type, q, was } = grab, shape = map.home.room, dx = x - grab.x, dy = y - grab.y;
@@ -859,22 +891,24 @@ function createGalaxy(on) {
     if (type === 'win') { const [wx, wy] = ray(x + grab.dx, y + grab.dy, 2, 1, view) || [NaN, NaN]; if (!Number.isFinite(wx + wy)) return; shape.win = wx / room.a; shape.wy = wy / room.b; const [cx, cy] = spotOf(); shape.win = cx / room.a; shape.wy = cy / room.b; request(); return; }
     if (type === 'winsize') { const o = windowOf(view), r = Math.hypot(x - o.x, y - o.y) / 1.07; growWindow(r / o.r); return; }
     if (type === 'block') { // 上に乗っているものも、いっしょに動く
-      const [u, t] = floorAt(grab.foot[0] + dx, grab.foot[1] + dy); moveBlock(q, u, t + q.d); snap(q);
+      const [u, t] = floorAt(grab.foot[0] + dx, grab.foot[1] + dy); moveBlock(q, u, t + deepOf(q)); snap(q);
       for (const r of grab.riders) map.home.spot[r.id] = { u: r.u + q.u - was.u, t: r.t + q.t - was.t };
-    } else if (type === 'high') q.h = clamp(was.h - dy / inRoom(q.u * room.a, room.b, depth(q.t - q.d))[2] / room.b, .06, 2.4);
+    } else if (type === 'high') q.h = clamp(was.h - dy / inRoom(q.u * room.a, room.b, depth(q.t - deepOf(q)))[2] / room.b, .06, 2.4);
     else if (type === 'size') { // 左の端と奥の端は動かさない
-      const [u, t] = floorAt(grab.corner[0] + dx, grab.corner[1] + dy), l = was.u - was.w, far = was.t + was.d, r = clamp(u, l + .12, 1), n = clamp(t, -.12, far - .1);
+      const [u, t] = floorAt(grab.corner[0] + dx, grab.corner[1] + dy); if (q.round) { q.w = clamp(Math.hypot((u - q.u) * room.a, (depth(t) - depth(q.t)) * ROOM_L) / Math.max(room.a, .55), .05, 1); q.d = q.w * 1.05; settle(true); return; }
+      const l = was.u - was.w, far = was.t + was.d, r = clamp(u, l + .12, 1), n = clamp(t, -.12, far - .1);
       Object.assign(q, { u: (l + r) / 2, w: (r - l) / 2, t: (n + far) / 2, d: (far - n) / 2 });
     } else if (type === 'wide') shape.w = clamp(was.w * (1 + dx / (room.a / shape.w * was.w * view.k)), .6, 1.35);
     else if (type === 'tall') shape.h = clamp(was.h - dy / view.k / room.b, .8, 1.35);
     else { // プロダクト。吊るすものと掛けるものは上下左右に、ほかは指の下にある机か床か台の上に
       const px = x + grab.dx, py = y + grab.dy, n = grab.n, small = typeOf(n.s) === 'goods' || howOf(n.s) === 'desk';
-      if (n.how === 'hang' || n.how === 'wall') { const D = depth(n.t), p = ray(px, py, 2, D, view); if (p) place_(n.s.id, { u: clamp(p[0] / room.a, -.97, .97), t: n.t, up: clamp(1 - p[1] / room.b, .5, 1 + room.top / room.b - .3) }); }
+      if (grab.lamp && solid3()) moveLamp(dx, dy);
+      else if (n.how === 'hang' || n.how === 'wall') { const D = depth(n.t), p = ray(px, py, 2, D, view); if (p) place_(n.s.id, { u: clamp(p[0] / room.a, -.97, .97), t: n.t, up: clamp(1 - p[1] / room.b, .5, 1 + room.top / room.b - .3) }); }
       else {
         const d = small && map.nodes.find(d => { if (!d.home || !d.want || !d.s || typeOf(d.s) !== 'desk') return false; const c = cutOf(d.s), [w, h] = c ? cutBox(c, d.s, d.size) : [d.size, d.size * .6]; return Math.abs(px - d.sx) < w * .46 && Math.abs(py - (d.sy + d.size / 2 - h * .88)) < Math.max(16, h * .28); });
         let best = null, miss = 1e9;
         if (solid3()) { // 指の先にある、いちばん手前の面（床か、台の上）
-          let at = 9; for (const h of new Set([0, ...shape.blocks.map(q => q.h)])) { const p = ray(px, py, 1, room.b * (1 - h), view); if (!p || p[2] > .995 || p[2] < .2) continue; const u = p[0] / room.a, t = back_(p[2]), d = spun(p[0], p[1], p[2])[2]; if (Math.abs(u) <= .98 && Math.abs(heightAt(u, t) - h) < .001 && d < at) { at = d; best = { u, t }; } }
+          let at = 9; for (const h of new Set([0, ...shape.blocks.map(q => q.h)])) { const p = ray(px, py, 1, room.b * (1 - h), view); if (!p || p[2] > .995 || p[2] < .05) continue; const u = p[0] / room.a, t = back_(p[2]), d = spun(p[0], p[1], p[2])[2]; if (Math.abs(u) <= .98 && Math.abs(heightAt(u, t) - h) < .001 && d < at) { at = d; best = { u, t }; } }
         }
         if (!best) for (let i = 0; i <= 90; i++) { const t = i / 90 * 1.2, D = depth(t), m = inRoom(0, room.b, D), u = clamp((px - m[0]) / m[2] / room.a, -.97, .97), gap = Math.abs(inRoom(u * room.a, room.b * (1 - heightAt(u, t)), D)[1] - py); if (gap < miss - .5) { miss = gap; best = { u, t }; } }
         place_(n.s.id, d ? { on: d.s.id, dx: (px - d.sx) / d.size } : best);
@@ -1011,7 +1045,8 @@ function createGalaxy(on) {
     else if (w === 'home' && side < 1) drawBlocks((x, y, D) => inRoom(x, y, D), (1 - side) * clamp(1.5 - go * 2.6), { sink: clamp(go * 2), near: go ? go + .04 : 0, eye: [view.x, view.y], between: D => { while (things.length && 1 / things[0].f >= D) { const n = things.shift(); if (n !== held) drawNode(n); } } });
     for (const n of things) if (n !== held) drawNode(n);
     if (held && w === 'home') { // つかんでいるもの。足もとの輪が、置かれる場所
-      if (n_floor(held)) { ctx.save(); ctx.globalAlpha = 1; ctx.strokeStyle = '#996939'; ctx.lineWidth = 1.3; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.ellipse(held.fx ?? held.sx, held.fy ?? held.sy + held.size / 2, held.size * .46, held.size * (.11 + orb.pitch * .3), 0, 0, 7); ctx.stroke(); ctx.restore(); }
+      if (grab && grab.lamp && solid3()) lampGuide();
+      if (n_floor(held)) { ctx.save(); ctx.globalAlpha = 1; ctx.strokeStyle = '#996939'; ctx.lineWidth = 1.3; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.ellipse(held.fx ?? held.sx, held.fy ?? held.sy + held.size / 2, held.size * .46, held.size * .46 * Math.sin(orb.pitch + .04), 0, 0, 7); ctx.stroke(); ctx.restore(); }
       if (!solid3() || !in3(held)) drawNode(held);
     }
     ctx.restore();
@@ -1087,7 +1122,7 @@ function createGalaxy(on) {
     if (out.textContent !== percent) out.textContent = percent;
     const close = cam.z > wholeSea() * 1.5 && mode !== 'home'; // 近づいたら、案内の言葉は消す
     const still_ = mode === 'home' && Math.abs(cam.z / homeZoom() - 1) < .06; // いつもの大きさのときは、拡大のボタンを出さない
-    const now = [mode, editing, sorting, map.home.kind, back, v?.id, close, data.home.length, data.unmet, mobile, still_, data.intro, data.gate, map.trial, map.tab, map.page, pages, kinds, sel, past.length, map.home.room.blocks.length, map.home.room.kind, map.home.moved].join('|');
+    const now = [mode, editing, sorting, map.home.kind, back, v?.id, close, data.home.length, data.unmet, mobile, still_, data.intro, data.gate, map.trial, map.tab, map.page, pages, kinds, sel, past.length, map.home.room.blocks.length, map.home.room.kind, map.home.moved, map.home.spun, mode === 'home' && turned()].join('|');
     if (now === chrome) return;
     chrome = now;
     place.textContent = mode === 'taizai' ? `滞在空間　 /　 ${!v ? '' : v.sample ? '見本' : v.own ? 'あなたの空間' : v.by + 'の空間'}` : '';
@@ -1099,14 +1134,15 @@ function createGalaxy(on) {
     dock.hidden = mode === 'hyoryu' || data.gate; paintWords(); tools.hidden = mode === 'dasu' || still_ || editing;
     dock.classList.toggle('sorting', sorting); tray.hidden = !editing; if (editing) paintTray();
     const way = (kind, name) => { const b = btn(name, () => lay(kind)); b.setAttribute('aria-pressed', String(map.home.kind === kind)); return b; };
-    dock.replaceChildren(...(data.intro && mode === 'home' ? [Object.assign(btn('この部屋から始める', () => on.begin(true)), { className: 'main' }), btn('何もない部屋から', () => on.begin(false))] : editing ? [...(block() ? [btn('台を消す', removeBlock)] : []), ...(solid3() ? [sunBar()] : []), Object.assign(btn(mobile ? '戻す' : 'ひとつ戻す', undo, 'ひとつ戻す'), { disabled: !past.length }), Object.assign(btn('できた', () => edit(false)), { className: 'main end' })]
+    dock.replaceChildren(...(data.intro && mode === 'home' ? [Object.assign(btn('この部屋から始める', () => on.begin(true)), { className: 'main' }), btn('何もない部屋から', () => on.begin(false))] : editing ? [...(block() ? [btn('台を消す', removeBlock)] : []), Object.assign(btn(mobile ? '戻す' : 'ひとつ戻す', undo, 'ひとつ戻す'), { disabled: !past.length }), Object.assign(btn('できた', () => edit(false)), { className: 'main end' })]
       : sorting ? [way('fav', 'お気に入り順'), way('type', '種類ごと'), way('from', '自分のと、集めたもの'), way('time', '新しい順'), btn('散らしなおす', () => { map.home.seed = (map.home.seed || 0) + 1; lay(map.home.kind); }), btn('できた', () => { sorting = false; request(); })]
-      : mode === 'home' || mode === 'dasu' ? [...(mode === 'home' ? [Object.assign(btn('「好き」を出す', () => on.goto('dasu')), { className: 'main' })] : []), btn(mobile ? '＋ 置く' : '＋ プロダクトを置く', () => on.put(), 'プロダクトを置く'), ...(mode === 'home' && data.home.length > 1 ? [btn('並べ方', () => { sorting = true; request(); })] : []), ...(mode === 'home' ? [btn('模様替え', () => edit(true), '模様替え'), ...(past.length ? [btn('戻す', undo, '動かす前に戻す')] : [])] : [])]
+      : mode === 'home' || mode === 'dasu' ? [...(mode === 'home' ? [Object.assign(btn('「好き」を出す', () => on.goto('dasu')), { className: 'main' })] : []), btn(mobile ? '＋ 置く' : '＋ プロダクトを置く', () => on.put(), 'プロダクトを置く'), ...(mode === 'home' && data.home.length > 1 && !(mobile && turned()) ? [btn('並べ方', () => { sorting = true; request(); })] : []), ...(mode === 'home' ? [btn('模様替え', () => edit(true), '模様替え'), ...(turned() ? [btn('正面へ', front_, '部屋を正面から見る')] : []), ...(past.length ? [btn('戻す', undo, '動かす前に戻す')] : [])] : [])]
         : mode === 'hyoryu' ? []
           : mode === 'ginga' ? [btn('空間案を見る', () => on.spaces())]
             : [btn('客室を見る', openStay), btn('宿泊抽選　→', () => on.lottery())]));
     const guests = data.unmet < ENOUGH ? '（いまは見本も浮かんでいます）' : '';
-    hint.textContent = data.intro && mode === 'home' ? data.gate || !mobile ? '家具は、つかんで動かせます' : '' : mode === 'home' && !data.home.length && !editing ? '' : close || sorting || (editing && mobile) ? '' : mode === 'hyoryu' ? (mobile ? '触れると、つながります。もう一度でひらきます' : '触れると、近い「好き」がつながっていきます' + guests) : mode === 'ginga' ? (mobile ? '' : '持ち主ごとに集まった、ひとつの銀河です' + guests)
+    hint.textContent = data.intro && mode === 'home' ? data.gate || !mobile ? solid3() ? '部屋は、なぞると回ります。家具は、つかんで動かせます' : '家具は、つかんで動かせます' : '' : mode === 'home' && !data.home.length && !editing ? '' : close || sorting || (editing && mobile) ? '' : mode === 'hyoryu' ? (mobile ? '触れると、つながります。もう一度でひらきます' : '触れると、近い「好き」がつながっていきます' + guests) : mode === 'ginga' ? (mobile ? '' : '持ち主ごとに集まった、ひとつの銀河です' + guests)
+      : mode === 'home' && !editing && solid3() && !map.home.spun && data.home.length ? '部屋は、なぞると回ります'
       : mode === 'home' && !editing && !map.home.moved && data.home.length ? solid3() ? '家具は、つかんで動かせます' : '家具も丸窓も、つかんで動かせます' : mobile && !editing ? '' : editing ? block() ? '丸い印で、高さと広さを変えます' : '下の台を、部屋へ引き出してみてください' : mode === 'home' && map.home.kind === 'fav' && data.home.length > 1 ? '手前にあるものほど、お気に入り' : '';
   }
 
@@ -1121,9 +1157,6 @@ function createGalaxy(on) {
       if (!stock.childElementCount) stock.append(...[34, 37, 40, 43, 47, 35, 39, 41].map(n => { const b = el('button', { type: 'button', 'aria-label': `見本「${SAMPLES[n].name}」を置く`, onclick: () => on.place(n) }, cutImage(SAMPLES[n])); return b; }));
     }
   }
-  // 太陽の向き。左右に動かすと、部屋じゅうの影が回る
-  function sunBar() { const input = el('input', { type: 'range', min: 0, max: 100, value: Math.round((map.home.room.sun ?? .2) * 100), 'aria-label': '光の向き', oninput: () => { map.home.room.sun = input.value / 100; request(); }, onchange: saveHome }); return el('label', { className: 'sun' }, '光', input); }
-
   // 自分の空間の見出し。種類を選ぶと、その種類だけが集まって大きくなる
   function paintShelf() {
     shelf.hidden = mode !== 'home' || !data.home.length || editing || !!data.intro;
@@ -1142,7 +1175,7 @@ function createGalaxy(on) {
     fly((l + r) / 2, (t + b) / 2 + 26 / z / unit(), z, time);
   }
   function visit(n) {
-    if (n.home && data.intro) { n.lift = n.lift || .01; n.pull = 9; tap_(8); request(); return; } // 見本の部屋では、押すとはねる
+    if (n.home && data.intro) return; // 見本の部屋では、動かすだけ
     if (n.light) { on.meet(); return; }
     map.seen.add(n.key); on.open(n.s);
   }
@@ -1189,11 +1222,9 @@ function createGalaxy(on) {
   const targetAt = (x, y) => targets.find(t => Math.abs(x - t.x) < t.w / 2 + 4 && Math.abs(y - t.y) < t.w / 2 + 4);
   const pos = e => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height]; };
   const center = () => { const [a, b = a] = drag.values(); return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.hypot(a[0] - b[0], a[1] - b[1]) || 1]; };
-  let lastX = 0, lastId = 0, wheelEnd = 0, pinch = false, moved = false, origin = [0, 0], dragTime = 0;
-  const tap_ = ms => { try { if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(ms); } catch { /* 震えない端末 */ } };
+  let wheelEnd = 0, pinch = false, moved = false, origin = [0, 0], dragTime = 0;
   function drop() {
     if (!grab) return;
-    if (grab.n && grab.kept) tap_(14);
     if (grab.n && grab.kept && map.tab === 'all') {
       map.home.moved = true;
       for (const n of map.nodes) if (n.home && n.want && !map.home.spot[n.s.id] && spots.has(n.s.id)) map.home.spot[n.s.id] = spots.get(n.s.id); // いま見えている並びを、そのまま覚えておく
@@ -1222,14 +1253,14 @@ function createGalaxy(on) {
     const p = pos(e);
     if (pass) return;
     look.tx = e.pointerType === 'mouse' ? p[0] / W * 2 - 1 : 0; look.ty = e.pointerType === 'mouse' ? p[1] / H * 2 - 1 : 0;
-    if (mode === 'home' && solid3()) { breeze(p[0], p[1], p[0] - (e.pointerId === lastId ? lastX : p[0])); lastX = p[0]; lastId = e.pointerId; if (e.pointerType === 'mouse' && !drag.size) { const n = hit(...p), was = hot; hot = n && n.home ? n : null; if (hot !== was) request(); } }
+    if (!drag.has(e.pointerId) && mode === 'home' && !editing && e.pointerType === 'mouse') { const n = hit(...p), near = lamp && handles().some(h => h.type === 'cord' && Math.hypot(h.x - p[0], h.y - p[1]) < 34), next = n && n.home && n.how === 'hang' ? n.s.id : near ? lamp : null; if (next !== lamp) { lamp = next; request(); } } // 照明に近づくと「↕」が出る
     if (!drag.has(e.pointerId)) { c.style.cursor = mode === 'home' && handles().some(h => Math.hypot(h.x - p[0], h.y - p[1]) < 20) ? 'nwse-resize' : onPane(...p) || (mode === 'taizai' ? targetAt(...p) : hit(...p)) ? 'pointer' : 'grab'; if (mode === 'hyoryu' && e.pointerType === 'mouse') reach(onPane(...p) ? null : hit(...p)); return; }
     if (!moved && Math.hypot(p[0] - origin[0], p[1] - origin[1]) < 5) return;
     dragTime = performance.now(); moved = true; c.style.cursor = 'grabbing';
     if (mode === 'dasu') { if (pick && pick.s.draft) { carry = { id: pick.s.id, x: p[0], y: p[1], pull: carry ? carry.pull : 0 }; request(); } return; }
     if (maybe && drag.size === 1 && !grab) grabAt(...maybe); // 家具も丸窓も、押したまま動かせば、ついてくる
     if (grab) { grabMove(...p); return; }
-    if (mode === 'home' && solid3() && drag.size === 1 && !pinch) { const a = drag.get(e.pointerId); drag.set(e.pointerId, p); velocity = [0, 0]; orb.ty = clamp(orb.ty - (p[0] - a[0]) / Math.max(W, 700) * .7, -.24, .24); orb.tp = clamp(orb.tp + (p[1] - a[1]) / 700 * .6, .03, .28); request(); return; } // 何もない所を動かすと、のぞきこめる。離すと、正面へ戻る
+    if (mode === 'home' && solid3() && drag.size === 1 && !pinch) { const a = drag.get(e.pointerId); drag.set(e.pointerId, p); velocity = [0, 0]; const vx = -(p[0] - a[0]) / (mobile ? 420 : 760), vy = (p[1] - a[1]) / 620; orb.hand = true; orb.vx = orb.vx * .6 + vx * .4; orb.vy = orb.vy * .6 + vy * .4; spinTo(orb.ty + vx, orb.tp + vy); request(); return; } // 何もない所を動かすと、部屋が上下左右に回る。離しても、その角度のまま
     if (editing || tween) return;
     const a = center(); drag.set(e.pointerId, p);
     const b = center();
@@ -1237,7 +1268,8 @@ function createGalaxy(on) {
     if (mode === 'home' && drag.size === 2 && grow > .9 && (pinch || onPane(a[0], a[1]))) { if (!pinch) { remember(); pinch = true; } velocity = [0, 0]; growWindow(b[2] / a[2]); return; } // 窓の上で指をひらくと、窓が大きくなる
     scale(b[2] / a[2], a[0], a[1], b[0] - a[0], b[1] - a[1]);
   };
-  c.onpointercancel = e => { drag.delete(e.pointerId); pick = maybe = null; if (!drag.size) pinch = false; request(); drop(); };
+  c.ondblclick = e => { if (mode === 'home' && turned() && !hit(...pos(e))) front_(); }; // 何もない所を2回押すと、正面へ
+  c.onpointercancel = e => { drag.delete(e.pointerId); orb.hand = false; pick = maybe = null; if (!drag.size) pinch = false; request(); drop(); };
   c.onpointerup = e => {
     if (!drag.delete(e.pointerId)) return;
     if (mode === 'dasu') {
@@ -1246,8 +1278,7 @@ function createGalaxy(on) {
       if (!n.s.draft) on.already(n.s); else if (!moved) release(n); else if (carry && carry.x > W / 2) { carry.hold = true; on.release(n.s); }
       return;
     }
-    if (mode === 'home' && solid3() && !editing && !drag.size) { orb.ty = SEE.yaw; orb.tp = SEE.pitch; }
-    if (e.pointerType !== 'mouse') hot = null;
+    if (orb.hand && !drag.size) { orb.hand = false; if (!map.home.spun) { map.home.spun = true; saveHome(); } if (motion && performance.now() - dragTime < 90) spinTo(orb.ty + orb.vx * 9, orb.tp + orb.vy * 9); orb.vx = orb.vy = 0; request(); }
     const took = !!grab || pinch; drop(); maybe = null; if (!drag.size && pinch) { pinch = false; map.home.moved = true; clearWall(); saveHome(); }
     if (took) velocity = [0, 0];
     if (performance.now() - dragTime > 100) velocity = [0, 0];
@@ -1265,7 +1296,7 @@ function createGalaxy(on) {
     }
     if (n) visit(n);
   };
-  c.addEventListener('pointerleave', () => { reach(null); if (hot) { hot = null; request(); } });
+  c.addEventListener('pointerleave', () => reach(null));
   c.addEventListener('wheel', e => { e.preventDefault(); const at = pos(e); if (mode === 'home' && !pass && !tween && grow > .9 && onPane(...at)) { growWindow(Math.exp(-e.deltaY * .0015)); clearTimeout(wheelEnd); wheelEnd = setTimeout(() => { map.home.moved = true; clearWall(); saveHome(); request(); }, 300); return; } if (!pass && !editing && mode !== 'dasu' && (!tween || tween.to.turn === map.turn)) scale(Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .002)), ...pos(e)); }, { passive: false });
   c.onkeydown = e => {
     const k = e.key, far = n => Math.hypot(n.sx - W / 2, n.sy - mid());
@@ -1304,7 +1335,7 @@ function createGalaxy(on) {
     launch(s) { gone = { s, x: carry ? carry.x : W * .7, y: carry ? carry.y : mid(), time: performance.now() + 450 }; carry = null; request(); },
     nextOf, rectOf, paneRect, rank,
     // 見本の部屋を、部屋ごと見せる。始めるまでは、どこにも保存しない
-    show(r) { map.trial ||= { room: map.home.room, spot: map.home.spot, how: map.home.how }; Object.assign(map.home, { room: { ...roomOf(r.room), sun: r.sun }, spot: Object.fromEntries(Object.entries(r.spot || {}).map(([n, [u, t, up]]) => ['mihon-' + n, { u, t, up }])), how: {}, order: r.items.map(s => s.id), kind: 'fav', moved: false }); map.tab = 'all'; map.page = 0; spots.clear(); past = []; map.nodes = map.nodes.filter(n => !n.home); chrome = ''; },
+    show(r) { map.trial ||= { room: map.home.room, spot: map.home.spot, how: map.home.how }; Object.assign(map.home, { room: { ...roomOf(r.room) }, spot: Object.fromEntries(Object.entries(r.spot || {}).map(([n, [u, t, up]]) => ['mihon-' + n, { u, t, up }])), how: {}, order: r.items.map(s => s.id), kind: 'fav', moved: false }); map.tab = 'all'; map.page = 0; spots.clear(); past = []; map.nodes = map.nodes.filter(n => !n.home); chrome = ''; },
     // 見本の部屋を、自分の部屋にする。ids：見本の番号から、置いたものの番号へ
     adopt(ids) {
       const h = map.home, to = id => ids.get(id) || id;

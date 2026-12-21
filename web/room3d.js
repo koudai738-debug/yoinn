@@ -55,7 +55,8 @@ void main(){
   vec3 t=normalize(abs(n.y)>.5?vec3(1.,0.,0.):vec3(0.,1.,0.)),b=cross(n,t);
   float v=0.; // 向きはどの点でも同じ。だから粒が出ない。重ねるほど、なめらかになる
   if(sky_==0){
-    float c=dot(n,sun);if(c>0.){vec3 x=normalize(cross(sun,vec3(0.,0.,1.))),y=cross(sun,x);for(int i=0;i<4;i++){float g=way[i].z*6.2831853,q=sqrt(way[i].w)*.034;v+=c*pass(p,normalize(sun+(x*cos(g)+y*sin(g))*q),1.);}}
+    float c=dot(n,sun);if(c>0.){vec3 x=normalize(cross(sun,vec3(0.,0.,1.))),y=cross(sun,x);for(int i=0;i<4;i++){float g=way[i].z*6.2831853,q=sqrt(way[i].w)*.06;v+=c*mix(.42,1.,pass(p,normalize(sun+(x*cos(g)+y*sin(g))*q),1.5)); // 影は、ふちをやわらかく、うすめに
+    }}
     o=vec4(vec3(v/4.),mixing);return;
   }
   for(int i=0;i<16;i++){
@@ -65,7 +66,7 @@ void main(){
   }
   v/=16.;
   if(n.y<-.5)for(int i=0;i<ns;i++)if(form[i].w>0.){ // 足もとの、やわらかい影
-    vec3 d=p-foot[i].xyz;if(abs(d.y)>.012)continue;vec2 e=vec2(d.x/(foot[i].w*.5),(d.z-foot[i].w*.1)/(foot[i].w*.3));v*=1.-.34*form[i].w*form[i].z*exp(-dot(e,e)*1.7);
+    vec3 d=p-foot[i].xyz;if(abs(d.y)>.012)continue;vec2 e=vec2(d.x/(foot[i].w*.5),(d.z-foot[i].w*.1)/(foot[i].w*.3));v*=1.-.28*form[i].w*form[i].z*exp(-dot(e,e)*1.7);
   }
   o=vec4(vec3(v),mixing);
 }`);
@@ -105,9 +106,9 @@ void main(){vec2 g=vec2(float(gl_VertexID&1),float(gl_VertexID>>1)/16.);f=g; // 
 
   // 部屋の面をならべる。area は、明るさの地図の中の場所
   function build({ a, b, blocks, dense }) {
-    const list = [], near = -.05 * L, tall = b * 5.4;
+    const list = [], near = -1.1 * L, tall = b * 6.6;
     const add = (o, e1, e2, n, more = {}) => list.push({ o, e1, e2, n, kind: 0, type: 0, w: Math.hypot(...e1), h: Math.hypot(...e2), fine: n[1] < 0 ? 1 : more.type ? .75 : .5, done: 0, sky: 0, seq: 0, turn: 0, ...more });
-    const low = -b * 2.4;
+    const low = -b * 3.6;
     add([-a, b, near], [2 * a, 0, 0], [0, 0, L - near], [0, -1, 0]);
     add([-a, low, L], [2 * a, 0, 0], [0, b - low, 0], [0, 0, -1]);
     add([-a, low, near], [0, 0, L - near], [0, b - low, 0], [1, 0, 0]);
@@ -200,7 +201,8 @@ void main(){vec2 g=vec2(float(gl_VertexID&1),float(gl_VertexID>>1)/16.);f=g; // 
       const far = q => s.m[2][0] * q.x + s.m[2][1] * q.y + s.m[2][2] * q.z / L;
       for (const q of [...s.cards].sort((p, t) => far(t) - far(p))) {
         let pic = pics.get(q.id); if (!pic || pic.from !== q.canvas) { if (pic) gl.deleteTexture(pic.t); pic = { t: texture(true), from: q.canvas }; gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, q.canvas); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.generateMipmap(gl.TEXTURE_2D); pics.set(q.id, pic); }
-        gl.uniform3f(card.u('right'), s.face[0], 0, s.face[1]); gl.uniform1f(card.u('alpha'), q.alpha);
+        gl.uniform3f(card.u('right'), ...(q.wall ? [1, 0, 0] : [s.face[0], 0, s.face[1]])); // 壁の物は、壁に沿ったまま
+        gl.uniform1f(card.u('alpha'), q.alpha);
         const { tilt = 0, bend = 0, wide = 1, tall = 1, big = 1, grip = 0 } = q.pose || {}, h = q.h * big;
         if (q.cord) { gl.uniform4f(card.u('pose'), tilt, 0, 1, 1); gl.uniform1f(card.u('grip'), grip - h * .985); gl.uniform3f(card.u('at'), q.x, q.y - h * .985, q.z); gl.uniform2f(card.u('box'), .0015, s.b * 4); gl.uniform4f(card.u('flat_'), .19, .185, .175, 1); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 34); }
         gl.bindTexture(gl.TEXTURE_2D, pic.t); gl.uniform4f(card.u('flat_'), 0, 0, 0, 0); gl.uniform4f(card.u('pose'), tilt, bend, wide, tall); gl.uniform1f(card.u('grip'), grip); gl.uniform3f(card.u('at'), q.x, q.y, q.z); gl.uniform2f(card.u('box'), q.w * big, h); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 34);

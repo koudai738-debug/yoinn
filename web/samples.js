@@ -74,9 +74,9 @@ const SAMPLE_PEOPLE = [
   ['器と余白', [46, 35, 38]]
 ].map(([name, ids]) => ({ name, sample: true, items: ids.map(n => SAMPLES[n]) }));
 const PRODUCTS = SAMPLES.filter(s => s.type); // 見本のうち、プロダクトだけ
-// はじめて来た人に見せる、家具の入った部屋。気に入ったものから始められる（room は galaxy.js の ROOMS、sun は光の向き、spot は照明の場所 [左右, 奥行き, 高さ]。左上の見出しに重ねない）
+// はじめて来た人に見せる、家具の入った部屋。気に入ったものから始められる（room は galaxy.js の ROOMS、spot は照明の場所 [左右, 奥行き, 高さ]。左上の見出しに重ねない）
 const STARTERS = [
-  { name: '朝の椅子の部屋', room: 'mado', sun: .2, spot: { 40: [.84, .5, 1.24], 49: [-.02, 1.19, 1.2] }, ids: [34, 39, 43, 40, 47, 48, 36, 49] },
-  { name: '緑とくらす部屋', room: 'engawa', sun: .74, ids: [44, 38, 35, 45, 41, 43, 47, 46] },
-  { name: '灯りと本の部屋', room: 'dandan', sun: .3, spot: { 41: [.86, .42, 1.12], 40: [.5, .95, 1.5] }, ids: [37, 35, 42, 41, 48, 40, 45, 46] }
+  { name: '朝の椅子の部屋', room: 'mado', spot: { 40: [.84, .5, 1.24], 49: [-.02, 1.19, 1.2] }, ids: [34, 39, 43, 40, 47, 48, 36, 49] },
+  { name: '緑とくらす部屋', room: 'engawa', ids: [44, 38, 35, 45, 41, 43, 47, 46] },
+  { name: '灯りと本の部屋', room: 'dandan', spot: { 41: [.86, .42, 1.12], 40: [.5, .95, 1.5] }, ids: [37, 35, 42, 41, 48, 40, 45, 46] }
 ].map(r => ({ ...r, items: r.ids.map(n => ({ ...SAMPLES[n], id: 'mihon-' + n })) }));

@@ -257,9 +257,6 @@ body,header,nav{transition:background-color .9s}
 .pathbar .main.end{margin-left:0}
 @media (max-width:519px){.pathbar button{padding:8px 13px}}
 @media (min-width:721px) and (max-width:1060px){[data-mode=home] .key{bottom:80px}}
-.sun{display:flex;align-items:center;gap:10px;padding:0 18px;border-left:1px solid var(--line);font-size:13px}
-.sun input[type=range]{width:110px}
-@media (max-width:519px){.sun{padding:0 10px;font-size:12px}.sun input[type=range]{width:64px}}
 /* 模様替えの道具 */
 .tray{position:absolute;bottom:88px;left:50%;transform:translateX(-50%);display:flex;align-items:stretch;gap:4px;max-width:calc(100% - 28px);padding:8px;border-radius:20px;background:#fffffff0;box-shadow:0 14px 40px #2a28221f;overflow-x:auto;scrollbar-width:none;animation:tray .5s cubic-bezier(.2,.8,.2,1)}
 .tray[hidden]{display:none}
